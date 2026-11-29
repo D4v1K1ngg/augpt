@@ -139,3 +139,57 @@ html[data-estilo="ambar"][data-theme="dark"] .md-peca3d .peca3d-tela { backgroun
 /* ------------------------------ ícones e marcadores ativos ------------------------------ */
 html[data-estilo="ambar"] .ajustes-aba.ativa { background: var(--panel-2); color: var(--text-forte); border-radius: 14px; box-shadow: 0 1px 2px var(--sombra); }
 html[data-estilo="ambar"] select option { background: var(--panel-2); color: var(--text); }
+
+/* =========================================================================
+   Refinamento (29/11, Davi: "deixar o estilo mais refinado, assim como na
+   imagem de referência"): os títulos em sans (como na imagem, no lugar da
+   serifada), a etiqueta laranja em caixa alta acima do título, o nome na
+   tela inicial com o sublinhado ondulado, o item ativo do menu em pílula
+   branca com o ícone num círculo escuro, as linhas dos ajustes como pílulas
+   brancas dentro do cartão cinza ("Perfis rápidos" da imagem) e os cartões
+   sem o brilho do canto.
+   ========================================================================= */
+html[data-estilo="ambar"] .pagina-topo h1,
+html[data-estilo="ambar"] .inicio h1,
+html[data-estilo="ambar"] .ajustes-lado h1,
+html[data-estilo="ambar"] .conversa-abertura h1 { font-family: var(--sans); font-weight: 600; letter-spacing: -.035em; }
+html[data-estilo="ambar"] .inicio h1 { font-size: clamp(26px, 3vw, 36px); }
+html[data-estilo="ambar"] .pagina-topo h1::before {
+  content: "AuGPT"; display: block; margin-bottom: 10px;
+  font: 600 10.5px/1 var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--gold);
+}
+html[data-estilo="ambar"] #viewConfig .pagina-topo h1::before { content: "Ajustes"; }
+html[data-estilo="ambar"] .pagina-topo p { color: var(--muted); font-size: 13.5px; }
+html[data-estilo="ambar"] .inicio h1 .nome { text-decoration: underline wavy var(--ambar-cheio, var(--gold)); text-decoration-thickness: 2px; text-underline-offset: 9px; }
+
+/* os cartões: borda fina, sem o brilho radial do canto */
+html[data-estilo="ambar"] .grupo::before { display: none; }
+html[data-estilo="ambar"] .grupo h2 { font: 600 15px/1.35 var(--sans); letter-spacing: -.01em; }
+html[data-estilo="ambar"] .grupo .dica { font-size: 12.5px; color: var(--muted); }
+/* as linhas como pílulas dentro do cartão */
+html[data-estilo="ambar"] .grupo .linha { border-top: 0; background: var(--panel-2); border-radius: 14px; padding: 11px 16px; margin: 6px 0; border: 1px solid var(--line); }
+html[data-estilo="ambar"] .grupo .linha.ollama-rede { background: none; border: 0; padding: 0 2px; }
+html[data-estilo="ambar"] .grupo .linha-botoes { margin-top: 10px; }
+
+/* o item ativo do menu: pílula clara com o ícone num círculo escuro */
+html[data-estilo="ambar"] .nav-item,
+html[data-estilo="ambar"] .ajustes-aba { border-radius: 999px; }
+html[data-estilo="ambar"] .nav-item.ativo,
+html[data-estilo="ambar"] .ajustes-aba.ativa { background: var(--panel-2); color: var(--text-forte); box-shadow: 0 1px 2px var(--sombra), 0 0 0 1px var(--line); }
+html[data-estilo="ambar"] .nav-item.ativo .nav-icone,
+html[data-estilo="ambar"] .ajustes-aba.ativa .aba-icone { box-sizing: content-box; padding: 5px; margin: -5px 0 -5px -6px; border-radius: 50%; background: var(--text-forte); color: var(--panel-2); }
+html[data-estilo="ambar"][data-theme="dark"] .nav-item.ativo .nav-icone,
+html[data-estilo="ambar"][data-theme="dark"] .ajustes-aba.ativa .aba-icone { background: var(--ambar-cheio, #f6a91f); color: #17120a; }
+html[data-estilo="ambar"] .ajustes-grupo-rotulo { color: var(--gold); }
+html[data-estilo="ambar"] .ajustes-busca { border-radius: 999px; background: var(--panel-2); border-color: var(--line); padding: 8px 16px; }
+html[data-estilo="ambar"] .ajustes-subgrupo { color: var(--gold); }
+
+/* a etiqueta do topo e os seletores da caixa de texto em pílula */
+html[data-estilo="ambar"] select { border-radius: 999px; }
+html[data-estilo="ambar"] ::-webkit-scrollbar { width: 8px; height: 8px; }
+html[data-estilo="ambar"] ::-webkit-scrollbar-thumb { border-width: 2px; }
+/* as listas (modelos instalados, domínios) como as linhas: pílulas brancas */
+html[data-estilo="ambar"] .dom-item { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; }
+/* nos cartões em duas colunas, o rótulo curto não quebra ("Mais recente") */
+html[data-estilo="ambar"] .ajustes-cartoes .grupo .linha > span:first-child { white-space: nowrap; }
+html[data-estilo="ambar"] .dom-nome { color: var(--text-forte); font-weight: 500; }

@@ -1895,3 +1895,20 @@ body:not(.sem-lateral) .pagina { margin-left: var(--lateral); transition: margin
 .md-peca3d .peca3d-menu-rotulo { padding: 2px 6px; font-size: 12.5px; }
 .md-peca3d .peca3d-menu-campo { margin: 4px; padding: 6px 8px; border-radius: 7px; border: 1px solid rgba(127, 127, 127, 0.4); background: transparent; color: inherit; font: inherit; font-size: 13px; resize: vertical; }
 .md-peca3d .peca3d-menu-enviar { margin: 2px 4px 4px; align-self: flex-end; }
+
+/* Ajustes organizados (29/11): as abas em grupos, a busca e os grupos de Componentes em grade */
+.ajustes-busca { display: block; width: calc(100% - 20px); margin: 0 10px 14px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line-forte); background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; }
+.ajustes-busca:focus { outline: none; border-color: var(--line-viva); }
+.ajustes-grupo { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
+.ajustes-grupo-rotulo { margin: 0 12px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--fraco); }
+body.modo-simples .ajustes-grupo:not(:has(.ajustes-aba:not(.aba-avancada))) { display: none; }
+.ajustes-subgrupo { margin: 26px 2px 10px; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.ajustes-subgrupo:first-of-type { margin-top: 6px; }
+.ajustes-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 16px; align-items: start; }
+.ajustes-cartoes > .grupo { margin-bottom: 16px; }
+#viewConfig .busca-fora { display: none !important; }
+body.buscando-ajustes .ajustes-painel .pagina-topo p { display: none; }
+body.buscando-ajustes .ajustes-painel .pagina-topo h1 { font-size: 15px; }
+.ajustes-busca-vazia { margin: 24px 4px; color: var(--muted); }
+/* nome de modelo comprido (llamacpp:5265a4c1…) não vaza do cartão */
+.dom-item .dom-nome { min-width: 0; overflow-wrap: anywhere; }

@@ -275,11 +275,68 @@ $('navConfig').addEventListener('click', () => trocarAba('config'));
 
 // Ajustes em abas (Fase 1, 16/10)
 function abrirAjuste(painel) {
+  limparBuscaDosAjustes();
   document.querySelectorAll('.ajustes-aba').forEach((b) => b.classList.toggle('ativa', b.dataset.painel === painel));
   document.querySelectorAll('.ajustes-painel').forEach((p) => (p.hidden = p.id !== painel));
   document.querySelector('#viewConfig .pagina-rolagem').scrollTop = 0;
 }
 document.querySelectorAll('.ajustes-aba').forEach((b) => b.addEventListener('click', () => abrirAjuste(b.dataset.painel)));
+
+// Buscar nos ajustes (29/11, Davi: "organizar melhor os menus, configurações"): o que se digita procura em todas as abas
+// de uma vez; ficam à vista só as seções que têm o texto (o título, as explicações, os rótulos e os exemplos dos campos),
+// cada uma debaixo do nome da sua aba. Clicar numa aba ou Esc volta ao normal.
+const semAcentoNaBusca = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+let abaAntesDaBusca = null;
+function limparBuscaDosAjustes() {
+  const campo = $('ajustesBusca');
+  if (!campo || !document.body.classList.contains('buscando-ajustes')) return;
+  campo.value = '';
+  document.body.classList.remove('buscando-ajustes');
+  document.querySelectorAll('#viewConfig .busca-fora').forEach((e) => e.classList.remove('busca-fora'));
+  $('ajustesBuscaVazia')?.remove();
+  abaAntesDaBusca = null;
+}
+function buscarNosAjustes() {
+  const campo = $('ajustesBusca');
+  const q = semAcentoNaBusca(campo.value.trim());
+  if (!q) {
+    const voltar = abaAntesDaBusca || 'ajGeral';
+    limparBuscaDosAjustes();
+    abrirAjuste(voltar);
+    return;
+  }
+  if (!document.body.classList.contains('buscando-ajustes')) abaAntesDaBusca = document.querySelector('.ajustes-aba.ativa')?.dataset.painel || 'ajGeral';
+  document.body.classList.add('buscando-ajustes');
+  document.querySelectorAll('.ajustes-aba').forEach((b) => b.classList.remove('ativa'));
+  const simples = document.body.classList.contains('modo-simples');
+  let achadas = 0;
+  for (const painel of document.querySelectorAll('.ajustes-painel')) {
+    let noPainel = 0;
+    for (const grupo of painel.querySelectorAll('section.grupo')) {
+      const escondida = simples && grupo.closest('.fora-do-simples');
+      const campos = [...grupo.querySelectorAll('input, select, textarea')].map((e) => `${e.placeholder || ''} ${e.getAttribute('aria-label') || ''}`).join(' ');
+      const tem = !escondida && semAcentoNaBusca(`${grupo.textContent} ${campos}`).includes(q);
+      grupo.classList.toggle('busca-fora', !tem);
+      if (tem) noPainel += 1;
+    }
+    // os títulos dos grupos de Componentes somem junto com as seções deles
+    for (const titulo of painel.querySelectorAll('.ajustes-subgrupo')) titulo.classList.toggle('busca-fora', !titulo.nextElementSibling?.querySelector('section.grupo:not(.busca-fora)'));
+    painel.hidden = noPainel === 0;
+    achadas += noPainel;
+  }
+  $('ajustesBuscaVazia')?.remove();
+  if (!achadas) {
+    const aviso = Object.assign(document.createElement('p'), { id: 'ajustesBuscaVazia', className: 'ajustes-busca-vazia', textContent: tr('Nenhum ajuste com "{q}".', { q: campo.value.trim() }) });
+    document.querySelector('#viewConfig .pagina-coluna').prepend(aviso);
+  }
+  document.querySelector('#viewConfig .pagina-rolagem').scrollTop = 0;
+}
+$('ajustesBusca')?.addEventListener('input', buscarNosAjustes);
+$('ajustesBusca')?.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  e.target.value = '';
+  buscarNosAjustes();
+});
 // cada aba de Ajustes com o ícone dela, no traço da lateral (22/10)
 const ICONE_DA_ABA = { ajGeral: 'ajustes', ajVoz: 'som', ajAparencia: 'pincel', ajCelular: 'aparelhos', ajModelos: 'cpu', ajPesquisa: 'lupa', ajMemoria: 'relatorio', ajTarefas: 'programas', ajComponentes: 'disco', ajAvancado: 'codigo' };
 document.querySelectorAll('.ajustes-aba').forEach((b) => {

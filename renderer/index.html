@@ -1013,16 +1013,27 @@
     <div class="ajustes">
       <nav class="ajustes-lado" role="tablist">
         <h1>Ajustes</h1>
-        <button class="ajustes-aba ativa" data-painel="ajGeral" role="tab">Geral</button>
-        <button class="ajustes-aba" data-painel="ajVoz" role="tab">Voz e ditado</button>
-        <button class="ajustes-aba" data-painel="ajAparencia" role="tab">Aparência</button>
-        <button class="ajustes-aba" data-painel="ajCelular" role="tab">Celular e atalhos</button>
-        <button class="ajustes-aba" data-painel="ajModelos" role="tab">Modelos</button>
-        <button class="ajustes-aba" data-painel="ajPesquisa" role="tab">Pesquisa na web</button>
-        <button class="ajustes-aba" data-painel="ajMemoria" role="tab">Memória</button>
-        <button class="ajustes-aba" data-painel="ajTarefas" role="tab">Tarefas <small>arquivo, site, comando</small></button>
-        <button class="ajustes-aba" data-painel="ajComponentes" role="tab">Componentes <small id="compAviso"></small></button>
-        <button class="ajustes-aba" data-painel="ajAvancado" role="tab">Avançado</button>
+        <!-- 29/11: buscar em todas as abas (app-abas.js) -->
+        <input type="search" id="ajustesBusca" class="ajustes-busca" placeholder="Buscar nos ajustes" aria-label="Buscar nos ajustes" autocomplete="off" />
+        <div class="ajustes-grupo" role="presentation">
+          <span class="ajustes-grupo-rotulo">Você</span>
+          <button class="ajustes-aba ativa" data-painel="ajGeral" role="tab">Geral</button>
+          <button class="ajustes-aba" data-painel="ajAparencia" role="tab">Aparência</button>
+          <button class="ajustes-aba" data-painel="ajVoz" role="tab">Voz e ditado</button>
+          <button class="ajustes-aba" data-painel="ajCelular" role="tab">Celular e atalhos</button>
+        </div>
+        <div class="ajustes-grupo" role="presentation">
+          <span class="ajustes-grupo-rotulo">Inteligência</span>
+          <button class="ajustes-aba" data-painel="ajModelos" role="tab">Modelos</button>
+          <button class="ajustes-aba" data-painel="ajPesquisa" role="tab">Pesquisa na web</button>
+          <button class="ajustes-aba" data-painel="ajMemoria" role="tab">Memória</button>
+          <button class="ajustes-aba" data-painel="ajTarefas" role="tab">Tarefas <small>arquivo, site, comando</small></button>
+        </div>
+        <div class="ajustes-grupo" role="presentation">
+          <span class="ajustes-grupo-rotulo">Sistema</span>
+          <button class="ajustes-aba" data-painel="ajComponentes" role="tab">Componentes <small id="compAviso"></small></button>
+          <button class="ajustes-aba" data-painel="ajAvancado" role="tab">Avançado</button>
+        </div>
         <p class="ajustes-salvo" id="ajustesSalvo" aria-live="polite"></p>
       </nav>
 
@@ -1261,6 +1272,11 @@
           <h2>Instalados <span class="contador" id="modelosTotal">0</span></h2>
           <div class="dom-lista" id="modelosInstalados"></div>
         </section>
+        <section class="grupo fora-do-simples">
+          <h2>Modelos por função</h2>
+          <div class="dom-lista" id="compModelos"></div>
+          <p class="dica">"Atualizar" baixa de novo o modelo no Ollama — só o que mudou é transferido.</p>
+        </section>
         <section class="grupo">
           <h2>Baixar modelo</h2>
           <div class="baixar-modelo" id="baixarModelo">
@@ -1274,6 +1290,38 @@
             <div class="bm-progresso" id="bmProgresso" hidden><i id="bmProgressoBarra" style="width:0%"></i></div>
           </div>
           <p class="dica">Os nomes são os do catálogo do Ollama (ollama.com/library). Baixar de novo um modelo já instalado traz a versão mais nova dele.</p>
+        </section>
+        <section class="grupo fora-do-simples">
+          <h2>Especialistas</h2>
+          <p class="dica grupo-sub">Um modelo para cada tipo de pedido — por exemplo, um modelo maior só para provas. Escolha só um modelo que a sua placa de vídeo roda bem; "o mesmo do topo" deixa desligado. Se o modelo escolhido sumir, o AuGPT usa o do topo e avisa.</p>
+          <label class="linha"><span>Provas e exercícios <span class="dica">(questões com alternativas coladas no chat)</span></span>
+            <select id="cfgEspProva"><option value="">o mesmo do topo</option></select>
+          </label>
+          <label class="linha"><span>Imagens anexadas <span class="dica">(foto ou print: escolha um modelo com visão)</span></span>
+            <select id="cfgEspImagem"><option value="">o mesmo do topo</option></select>
+          </label>
+          <label class="linha"><span>Peças para impressão 3D <span class="dica">(sem escolha: o Qwen3.8 27B ou o Gemma 4, se instalados — acertaram 14 e 11 de 15 peças nos testes)</span></span>
+            <select id="cfgEspPeca3d"><option value="">automático</option></select>
+          </label>
+        </section>
+        <section class="grupo fora-do-simples">
+          <h2>Modelos e contexto das tarefas</h2>
+          <p class="dica grupo-sub">Valem nas tarefas (arquivo, site, comando). As perguntas pesquisadas na web usam o modelo principal.</p>
+          <label class="linha"><span>Modelo das decisões</span>
+            <select id="cfgModeloDecisao"><option value="">o mesmo do topo</option></select>
+          </label>
+          <label class="linha"><span>Modelo da redação</span>
+            <select id="cfgModeloRedacao"><option value="">o mesmo do topo</option></select>
+          </label>
+          <label class="linha"><span>Janela de contexto — decisão</span>
+            <input type="number" id="cfgCtx" min="2048" max="131072" step="1024" />
+          </label>
+          <label class="linha"><span>Janela de contexto — redação</span>
+            <input type="number" id="cfgCtxRedacao" min="2048" max="131072" step="1024" placeholder="igual à decisão" />
+          </label>
+          <label class="linha"><span>Temperatura</span>
+            <input type="number" id="cfgTemp" min="0" max="2" step="0.1" />
+          </label>
         </section>
       </div>
 
@@ -1466,6 +1514,8 @@
       <!-- ---------------- Componentes ---------------- -->
       <div class="ajustes-painel" id="ajComponentes" hidden>
         <header class="pagina-topo"><div><h1>Componentes</h1><p>Os programas que o AuGPT usa por fora. As versões são conferidas quando você abre esta aba; nada é atualizado sem você clicar.</p></div></header>
+        <h3 class="ajustes-subgrupo">O AuGPT e o Ollama</h3>
+        <div class="ajustes-cartoes">
         <section class="grupo">
           <h2>AuGPT</h2>
           <p class="dica">As versões novas saem no GitHub (github.com/D4v1K1ngg/augpt). O instalador baixado tem o SHA-512 conferido antes de abrir, e as suas conversas, ajustes e modelos continuam onde estão.</p>
@@ -1494,6 +1544,9 @@
           <p class="dica">O teste carrega o modelo em uso e mostra se ele roda na placa de vídeo, dividido ou só no processador, e a quantos tokens por segundo. Em placa AMD antiga, sem ROCm (como a RX 580), o Ollama usa o Vulkan dela.</p>
           <div class="teste-resultado" id="compOllamaStatus"></div>
         </section>
+        </div>
+        <h3 class="ajustes-subgrupo">Pesquisa</h3>
+        <div class="ajustes-cartoes">
         <section class="grupo">
           <h2>Busca embutida (SearXNG)</h2>
           <p class="dica">O AuGPT baixa e roda o próprio SearXNG local, que consulta vários buscadores ao mesmo tempo. Só na instalação ele baixa arquivos da internet (Python do python.org e o SearXNG do GitHub). Reinstalar traz a versão mais nova.</p>
@@ -1506,6 +1559,20 @@
             <input type="checkbox" id="cfgUsarSxEmbutido" class="caixa" disabled />
           </label>
         </section>
+        <section class="grupo">
+          <h2>Reordenar os trechos das pesquisas (reranker)</h2>
+          <p class="dica">Opcional. Depois que o modelo de embedding escolhe os trechos das páginas lidas, o bge-reranker-v2-m3 lê a pergunta e cada trecho juntos e põe os melhores na frente. Nos testes (31 perguntas, 25 páginas reais), o trecho certo ficou em 1º lugar em 25 em vez de 20, por cerca de 0,2 s a cada 20 trechos. Usa o llama.cpp numa versão fixa; tudo baixado é conferido pelo SHA-256 publicado. Liga no primeiro uso e desliga depois de 5 minutos parado; se falhar, a pesquisa segue sem ele.</p>
+          <div class="linha"><span>Trechos das páginas</span><span class="situacao" id="compRerEmbed">—</span></div>
+          <div class="linha"><span>Reranker</span><span class="situacao" id="compRerInstalado">—</span></div>
+          <div class="linha-botoes">
+            <button class="btn-primario" id="btnCompRerInstalar" hidden>Instalar</button>
+            <button class="btn-secundario" id="btnCompRerRemover" hidden>Remover</button>
+          </div>
+          <div class="teste-resultado" id="compRerStatus"></div>
+        </section>
+        </div>
+        <h3 class="ajustes-subgrupo">Voz, vídeo e áudio</h3>
+        <div class="ajustes-cartoes">
         <section class="grupo">
           <h2>Ditado por voz (Whisper)</h2>
           <p class="dica">Você fala, o AuGPT escreve: o botão de microfone na caixa de mensagem (ou Ctrl+Shift+Espaço). Roda no seu processador, sem internet — a voz não sai do computador. Usa o whisper.cpp com o modelo Whisper large-v3-turbo (o small em processador com menos de 6 núcleos); tudo baixado tem o SHA-256 conferido.</p>
@@ -1524,7 +1591,6 @@
           </div>
           <div class="teste-resultado" id="compYtStatus"></div>
         </section>
-        <!-- 30/10: ffmpeg (src/ffmpeg.js) -->
         <section class="grupo">
           <h2>Vídeo e áudio (ffmpeg)</h2>
           <p class="dica">Usado para baixar vídeos e músicas: junta o vídeo e o áudio em alta qualidade (1080p) e converte para MP3. Vem do próprio projeto do yt-dlp; cada atualização tem o SHA-256 conferido, e a versão de antes fica guardada.</p>
@@ -1536,13 +1602,20 @@
           </div>
           <div class="teste-resultado" id="compFfStatus"></div>
         </section>
+        </div>
+        <h3 class="ajustes-subgrupo">Criar e ler</h3>
+        <div class="ajustes-cartoes">
         <section class="grupo">
-          <h2>Texto de imagens (Tesseract)</h2>
-          <p class="dica">Lê o texto de prints, fotos de documento e notas fiscais letra a letra, sem IA e sem internet. Ajuda o modelo a não errar números e nomes quando você anexa uma imagem. Instala o pacote oficial pelo winget (o Windows pode pedir permissão de administrador) e os idiomas português e inglês.</p>
-          <div class="linha"><span>Instalado</span><span class="situacao" id="compOcrInstalada">—</span></div>
-          <div class="linha"><span>Mais recente</span><span class="situacao" id="compOcrDisponivel">—</span></div>
-          <div class="linha-botoes"><button class="btn-primario" id="btnCompOcrInstalar" hidden>Instalar</button></div>
-          <div class="teste-resultado" id="compOcrStatus"></div>
+          <h2>Criar imagens (FLUX.2 Klein)</h2>
+          <p class="dica">Gera imagens no seu computador, sem internet: "crie uma imagem de…", "desenhe um logo…", ou anexe uma foto e peça para transformá-la. Usa o FLUX.2 Klein 4B pelo stable-diffusion.cpp; o modelo de texto sai da placa de vídeo enquanto a imagem é feita e volta depois. Tudo baixado é conferido pelo SHA-256 publicado.</p>
+          <div class="linha"><span>Neste computador</span><span class="situacao" id="compImgRec">—</span></div>
+          <div class="linha"><span>Instalado</span><span class="situacao" id="compImgInstalada">—</span></div>
+          <div class="linha"><span>Mais recente</span><span class="situacao" id="compImgDisponivel">—</span></div>
+          <div class="linha-botoes">
+            <button class="btn-primario" id="btnCompImgInstalar" hidden>Instalar</button>
+            <button class="btn-secundario" id="btnCompImgVoltar" hidden>Voltar à versão anterior</button>
+          </div>
+          <div class="teste-resultado" id="compImgStatus"></div>
         </section>
         <section class="grupo">
           <h2>Peças 3D (OpenSCAD)</h2>
@@ -1555,16 +1628,16 @@
           <div class="teste-resultado" id="compScadStatus"></div>
         </section>
         <section class="grupo">
-          <h2>Reordenar os trechos das pesquisas (reranker)</h2>
-          <p class="dica">Opcional. Depois que o modelo de embedding escolhe os trechos das páginas lidas, o bge-reranker-v2-m3 lê a pergunta e cada trecho juntos e põe os melhores na frente. Nos testes (31 perguntas, 25 páginas reais), o trecho certo ficou em 1º lugar em 25 em vez de 20, por cerca de 0,2 s a cada 20 trechos. Usa o llama.cpp numa versão fixa; tudo baixado é conferido pelo SHA-256 publicado. Liga no primeiro uso e desliga depois de 5 minutos parado; se falhar, a pesquisa segue sem ele.</p>
-          <div class="linha"><span>Trechos das páginas</span><span class="situacao" id="compRerEmbed">—</span></div>
-          <div class="linha"><span>Reranker</span><span class="situacao" id="compRerInstalado">—</span></div>
-          <div class="linha-botoes">
-            <button class="btn-primario" id="btnCompRerInstalar" hidden>Instalar</button>
-            <button class="btn-secundario" id="btnCompRerRemover" hidden>Remover</button>
-          </div>
-          <div class="teste-resultado" id="compRerStatus"></div>
+          <h2>Texto de imagens (Tesseract)</h2>
+          <p class="dica">Lê o texto de prints, fotos de documento e notas fiscais letra a letra, sem IA e sem internet. Ajuda o modelo a não errar números e nomes quando você anexa uma imagem. Instala o pacote oficial pelo winget (o Windows pode pedir permissão de administrador) e os idiomas português e inglês.</p>
+          <div class="linha"><span>Instalado</span><span class="situacao" id="compOcrInstalada">—</span></div>
+          <div class="linha"><span>Mais recente</span><span class="situacao" id="compOcrDisponivel">—</span></div>
+          <div class="linha-botoes"><button class="btn-primario" id="btnCompOcrInstalar" hidden>Instalar</button></div>
+          <div class="teste-resultado" id="compOcrStatus"></div>
         </section>
+        </div>
+        <h3 class="ajustes-subgrupo">Modelos fora do Ollama</h3>
+        <div class="ajustes-cartoes">
         <section class="grupo">
           <h2>Modelos pelo llama.cpp</h2>
           <p class="dica">Para o modelo que o Ollama ainda não roda (ex.: o Inkling 2 Mini no Windows). Escolha o <b>llama-server.exe</b> do llama.cpp e o arquivo <b>.gguf</b>: o modelo aparece na lista de modelos como os outros, o AuGPT liga o servidor no primeiro uso e desliga depois de 10 minutos parado. Um por vez na placa de vídeo. O programa roda com as suas permissões — o AuGPT pede confirmação antes de usar um programa novo.</p>
@@ -1582,23 +1655,8 @@
           <div class="linha-botoes"><button class="btn-secundario" id="btnLlamaAdicionar">Adicionar</button></div>
           <div class="teste-resultado" id="llamaStatus"></div>
         </section>
-        <section class="grupo">
-          <h2>Criar imagens (FLUX.2 Klein)</h2>
-          <p class="dica">Gera imagens no seu computador, sem internet: "crie uma imagem de…", "desenhe um logo…", ou anexe uma foto e peça para transformá-la. Usa o FLUX.2 Klein 4B pelo stable-diffusion.cpp; o modelo de texto sai da placa de vídeo enquanto a imagem é feita e volta depois. Tudo baixado é conferido pelo SHA-256 publicado.</p>
-          <div class="linha"><span>Neste computador</span><span class="situacao" id="compImgRec">—</span></div>
-          <div class="linha"><span>Instalado</span><span class="situacao" id="compImgInstalada">—</span></div>
-          <div class="linha"><span>Mais recente</span><span class="situacao" id="compImgDisponivel">—</span></div>
-          <div class="linha-botoes">
-            <button class="btn-primario" id="btnCompImgInstalar" hidden>Instalar</button>
-            <button class="btn-secundario" id="btnCompImgVoltar" hidden>Voltar à versão anterior</button>
-          </div>
-          <div class="teste-resultado" id="compImgStatus"></div>
-        </section>
-        <section class="grupo">
-          <h2>Modelos por função</h2>
-          <div class="dom-lista" id="compModelos"></div>
-          <p class="dica">"Atualizar" baixa de novo o modelo no Ollama — só o que mudou é transferido.</p>
-        </section>
+        </div>
+        <!-- 30/10: ffmpeg (src/ffmpeg.js) -->
       </div>
 
       <!-- ---------------- Avançado ---------------- -->
@@ -1623,35 +1681,6 @@
           </label>
           <label class="linha"><span>Lembranças por consulta</span>
             <input type="number" id="cfgTopK" min="0" max="12" />
-          </label>
-        </section>
-        <section class="grupo">
-          <h2>Especialistas</h2>
-          <p class="dica grupo-sub">Um modelo para cada tipo de pedido — por exemplo, um modelo maior só para provas. Escolha só um modelo que a sua placa de vídeo roda bem; "o mesmo do topo" deixa desligado. Se o modelo escolhido sumir, o AuGPT usa o do topo e avisa.</p>
-          <label class="linha"><span>Provas e exercícios <span class="dica">(questões com alternativas coladas no chat)</span></span>
-            <select id="cfgEspProva"><option value="">o mesmo do topo</option></select>
-          </label>
-          <label class="linha"><span>Imagens anexadas <span class="dica">(foto ou print: escolha um modelo com visão)</span></span>
-            <select id="cfgEspImagem"><option value="">o mesmo do topo</option></select>
-          </label>
-        </section>
-        <section class="grupo">
-          <h2>Modelos e contexto das tarefas</h2>
-          <p class="dica grupo-sub">Valem nas tarefas (arquivo, site, comando). As perguntas pesquisadas na web usam o modelo principal.</p>
-          <label class="linha"><span>Modelo das decisões</span>
-            <select id="cfgModeloDecisao"><option value="">o mesmo do topo</option></select>
-          </label>
-          <label class="linha"><span>Modelo da redação</span>
-            <select id="cfgModeloRedacao"><option value="">o mesmo do topo</option></select>
-          </label>
-          <label class="linha"><span>Janela de contexto — decisão</span>
-            <input type="number" id="cfgCtx" min="2048" max="131072" step="1024" />
-          </label>
-          <label class="linha"><span>Janela de contexto — redação</span>
-            <input type="number" id="cfgCtxRedacao" min="2048" max="131072" step="1024" placeholder="igual à decisão" />
-          </label>
-          <label class="linha"><span>Temperatura</span>
-            <input type="number" id="cfgTemp" min="0" max="2" step="0.1" />
           </label>
         </section>
         <section class="grupo">

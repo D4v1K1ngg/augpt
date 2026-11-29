@@ -36,6 +36,9 @@ function pintarSaudacao() {
   if (!titulo) return;
   const nome = String(config?.nomeDoUsuario || '').trim();
   titulo.textContent = nome ? tr('O que você precisa, {nome}?', { nome }) : tr('O que você precisa?');
+  // o nome num <span> (29/11): o tema Âmbar põe o sublinhado ondulado só nele, como na imagem de referência
+  const i = nome ? titulo.textContent.indexOf(nome) : -1;
+  if (i >= 0) titulo.replaceChildren(titulo.textContent.slice(0, i), Object.assign(document.createElement('span'), { className: 'nome', textContent: nome }), titulo.textContent.slice(i + nome.length));
 }
 window.addEventListener('idioma', pintarSaudacao);
 
@@ -124,7 +127,7 @@ async function salvarAjustes() {
     modelDecisao: $('cfgModeloDecisao').value,
     modelRedacao: $('cfgModeloRedacao').value,
     // especialistas (19/11): vazio = o modelo do topo
-    especialistas: { prova: $('cfgEspProva').value, imagem: $('cfgEspImagem').value },
+    especialistas: { prova: $('cfgEspProva').value, imagem: $('cfgEspImagem').value, peca3d: $('cfgEspPeca3d').value },
     searxngUrl: $('cfgSearx').value.trim(),
     marginaliaKey: $('cfgMarginaliaKey').value.trim() || 'public',
     jinaKey: $('cfgJinaKey').value.trim(),
@@ -179,8 +182,10 @@ function pintarModelosDeEtapa() {
     ['cfgModeloRedacao', config.modelRedacao],
     ['cfgEspProva', config.especialistas?.prova],
     ['cfgEspImagem', config.especialistas?.imagem],
+    ['cfgEspPeca3d', config.especialistas?.peca3d],
   ]) {
-    $(id).innerHTML = '<option value="">o mesmo do topo</option>' + opcoes.map(opcaoHtml).join('');
+    // peças 3D: vazio é o automático (o Qwen3.8 27B ou o Gemma 4, src/agent/especialistas.js), não o do topo
+    $(id).innerHTML = `<option value="">${id === 'cfgEspPeca3d' ? 'automático' : 'o mesmo do topo'}</option>` + opcoes.map(opcaoHtml).join('');
     $(id).value = valor || '';
   }
 }

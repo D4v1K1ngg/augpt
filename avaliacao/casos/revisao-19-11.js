@@ -64,7 +64,7 @@ module.exports = [
         nada === null && comum === null || 'vazio e pedido comum: o do topo',
         TAREFAS.map((t) => t.id).join() === 'prova,imagem,peca3d' || 'as tarefas', // peca3d: 27/11 (avaliacao/casos/pecas-3d.js)
         /const modelo = especialista\?\.modelo \|\| cfg\.model;/.test(loop) && /model: especialista\?\.modelo \|\| cfg\.modelRedacao \|\| modelo/.test(loop) || 'o especialista pesquisa e escreve',
-        /especialistas: \{ prova: \$\('cfgEspProva'\)\.value, imagem: \$\('cfgEspImagem'\)\.value \}/.test(ler('renderer/app-ajustes.js')) && /id="cfgEspProva"/.test(ler('renderer/index.html')) || 'a opção em Ajustes',
+        /especialistas: \{ prova: \$\('cfgEspProva'\)\.value, imagem: \$\('cfgEspImagem'\)\.value, peca3d: \$\('cfgEspPeca3d'\)\.value \}/.test(ler('renderer/app-ajustes.js')) && /id="cfgEspProva"/.test(ler('renderer/index.html')) || 'a opção em Ajustes',
         /quest\(\?:ão\|ao\)\|pergunta\|exerc\[ií\]cio/.test(loop) || '"Pergunta N" conta para o limite da escrita',
       ];
     },
