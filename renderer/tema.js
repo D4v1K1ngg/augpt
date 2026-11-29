@@ -23,9 +23,11 @@
     if (document.readyState !== 'loading') pintarBotoesDoWindows();
   };
   aplicar(guardado === 'light' || guardado === 'dark' ? guardado : doSistema());
-  // o estilo (26/11): "vidro" = o tema Vidro líquido (tema-vidro.css e tema-vidro.js); sem nada, o padrão (café)
+  // o estilo (26/11): "vidro" = o tema Vidro líquido (tema-vidro.css e tema-vidro.js); "ambar" (29/11) = tema-ambar.css;
+  // sem nada, o padrão (café)
   try {
-    if (localStorage.getItem('augpt:estilo') === 'vidro') document.documentElement.setAttribute('data-estilo', 'vidro');
+    const estilo = localStorage.getItem('augpt:estilo');
+    if (estilo === 'vidro' || estilo === 'ambar') document.documentElement.setAttribute('data-estilo', estilo);
   } catch {}
   window.pintarBotoesDoWindows = pintarBotoesDoWindows;
 

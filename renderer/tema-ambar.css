@@ -1,0 +1,141 @@
+/* =========================================================================
+   AuGPT — tema "Âmbar" (29/11, a partir de uma imagem que o Davi mandou: um
+   painel de ajustes do PC em fundo cinza-claro, cartões brancos arredondados,
+   o botão principal preto em pílula e o laranja de destaque com listras).
+   Um tema a mais na aba Aparência: tudo aqui só vale com
+   html[data-estilo="ambar"]; o padrão (café) não muda. Feito para o Dia; a
+   Noite (o mesmo botão da barra) usa os mesmos formatos em grafite quente.
+
+   Do visual da imagem fica o estilo, não a marca. O cuidado do chat: o texto
+   longo em preto quase puro (as legendas cinza da imagem são claras demais
+   para ler respostas), e código, tabelas e citações com fundo próprio.
+   ========================================================================= */
+
+/* Dia (data-theme light) */
+html[data-estilo="ambar"] {
+  --void: #e5e6e9;            /* o fundo cinza da página — a barra de cima e os botões do Windows também */
+  --rail: #e5e6e9;
+  --panel: #f6f6f7;           /* cartões */
+  --panel-2: #ffffff;         /* o que fica dentro deles: campos, balões, linhas */
+  --line: #dcdde1;
+  --line-forte: #cfd0d5;
+  --line-viva: #b6b8be;
+  --hover: #ececee;
+  --codigo: #f7f7f8;
+  --codigo-topo: #eeeff1;
+  --tinta: #ffe2b3;
+  --sombra: rgba(20, 22, 28, .07);
+  --caixa: #ffffff;
+  --caixa-borda: #d6d7dc;
+  --text: #1c1d21;
+  --text-forte: #0e0f12;
+  --muted: #50535b;
+  --fraco: #62656d;
+  --enviar: #121316;
+  --no-enviar: #ffffff;
+
+  --ambar-cheio: #f6a91f;     /* o laranja dos destaques (fundo) */
+  --ambar-claro: #ffc35a;
+  --amber: #121316;           /* .btn-primario usa --amber: o botão principal é preto, como na imagem */
+  --gold: #b86a00;            /* o laranja escuro para texto e ícones: lê bem no claro */
+  --gold-hi: #d98500;
+  --gold-lo: #8a4f00;
+  --on-gold: #ffffff;
+  --ingot: #121316;
+  --listras: repeating-linear-gradient(-45deg, var(--ambar-cheio) 0 6px, var(--ambar-claro) 6px 12px);
+  --r: 999px;                 /* botões e etiquetas em pílula */
+  --r-g: 20px;
+  color-scheme: light;
+}
+
+/* Noite (data-theme dark): os mesmos formatos em grafite quente */
+html[data-estilo="ambar"][data-theme="dark"] {
+  --void: #17181b;
+  --rail: #17181b;
+  --panel: #1f2024;
+  --panel-2: #27292e;
+  --line: #2f3137;
+  --line-forte: #3a3c43;
+  --line-viva: #50535b;
+  --hover: #2b2d33;
+  --codigo: #141518;
+  --codigo-topo: #1c1d21;
+  --tinta: #3a2a10;
+  --sombra: rgba(0, 0, 0, .4);
+  --caixa: #24262b;
+  --caixa-borda: #3a3c43;
+  --text: #e6e6e8;
+  --text-forte: #fafafa;
+  --muted: #a9abb2;
+  --fraco: #8f929a;
+  --enviar: #f6a91f;
+  --no-enviar: #17120a;
+  --amber: #f6a91f;
+  --gold: #f6a91f;
+  --gold-hi: #ffc35a;
+  --gold-lo: #b86a00;
+  --on-gold: #17120a;
+  --ingot: #f6a91f;
+  color-scheme: dark;
+}
+
+html[data-estilo="ambar"] body { background: var(--void); }
+/* as ondas douradas da tela inicial não combinam com o fundo liso */
+html[data-estilo="ambar"] .ondas-inicio { display: none; }
+
+/* ------------------------------ cartões ------------------------------ */
+html[data-estilo="ambar"] .grupo {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-g);
+  box-shadow: 0 1px 2px var(--sombra);
+}
+html[data-estilo="ambar"] .lateral {
+  background: var(--panel); border-right: 0; margin: 10px 0 10px 10px; border-radius: 22px;
+  box-shadow: 0 1px 2px var(--sombra); height: calc(100% - 20px);
+}
+html[data-estilo="ambar"] .ajustes-lado { background: var(--panel); border-right: 0; border-radius: 22px; margin: 10px; box-shadow: 0 1px 2px var(--sombra); }
+html[data-estilo="ambar"] .barra { background: var(--void); border-bottom-color: transparent; box-shadow: none; }
+html[data-estilo="ambar"] dialog,
+html[data-estilo="ambar"] .painel-execucao { border-radius: 20px; }
+html[data-estilo="ambar"] .composer-caixa { border-radius: 26px; background: var(--caixa); border-color: var(--caixa-borda); box-shadow: 0 6px 24px -12px var(--sombra); }
+
+/* ------------------------------ botões e etiquetas em pílula ------------------------------ */
+html[data-estilo="ambar"] .btn-primario,
+html[data-estilo="ambar"] .btn-secundario { border-radius: var(--r); padding: 8px 18px; font-size: 12.5px; }
+html[data-estilo="ambar"] .btn-primario { background: var(--amber); border-color: var(--amber); color: var(--on-gold); font-weight: 600; }
+html[data-estilo="ambar"] .btn-primario:hover { background: var(--amber); filter: brightness(1.25); }
+html[data-estilo="ambar"][data-theme="dark"] .btn-primario:hover { filter: brightness(1.08); }
+html[data-estilo="ambar"] .btn-secundario { background: var(--panel-2); border-color: var(--line); color: var(--text-forte); }
+html[data-estilo="ambar"] .btn-secundario:hover { border-color: var(--line-viva); background: var(--panel-2); }
+html[data-estilo="ambar"] .chip,
+html[data-estilo="ambar"] .situacao { border-radius: var(--r); }
+
+/* ------------------------------ o laranja com listras: barras de progresso ------------------------------ */
+html[data-estilo="ambar"] .bm-progresso { height: 8px; border-radius: 99px; background: var(--panel-2); border-color: var(--line); }
+html[data-estilo="ambar"] .bm-progresso > i,
+html[data-estilo="ambar"] .midia-barra i { background: var(--listras); border-radius: 99px; }
+html[data-estilo="ambar"] .midia-barra { height: 8px; }
+html[data-estilo="ambar"] .bv-progresso { border-radius: 99px; }
+html[data-estilo="ambar"] .bv-barra { background: var(--listras); opacity: .55; }
+
+/* ------------------------------ a conversa ------------------------------ */
+/* a sua mensagem: balão branco com borda; a resposta, texto escuro e largo */
+html[data-estilo="ambar"] .msg.eu .msg-corpo { background: var(--panel-2); border-color: var(--line); border-radius: 22px 8px 22px 22px; box-shadow: 0 1px 2px var(--sombra); }
+html[data-estilo="ambar"] .msg-corpo { color: var(--text); }
+html[data-estilo="ambar"] .msg-corpo li::marker { color: var(--ambar-cheio, var(--gold)); }
+html[data-estilo="ambar"] .msg-corpo blockquote { border-left-color: var(--ambar-cheio, var(--gold)); background: var(--panel); border-radius: 0 12px 12px 0; }
+html[data-estilo="ambar"] .msg-corpo pre.bloco-codigo,
+html[data-estilo="ambar"] .msg-corpo table { border-radius: 16px; background: var(--codigo); }
+html[data-estilo="ambar"] .msg-corpo code { color: var(--gold-lo); background: var(--codigo); }
+html[data-estilo="ambar"][data-theme="dark"] .msg-corpo code { color: var(--gold-hi); }
+/* o código em bloco fica na cor do texto: o laranja é só do código no meio da frase */
+html[data-estilo="ambar"] .msg-corpo pre.bloco-codigo code { color: var(--text); background: none; }
+/* os cartões da resposta (produto, peça 3D) arredondados como os demais */
+html[data-estilo="ambar"] .cartao-produto,
+html[data-estilo="ambar"] .md-peca3d .peca3d-tela,
+html[data-estilo="ambar"] .md-figura img { border-radius: 18px; }
+html[data-estilo="ambar"] .md-peca3d .peca3d-tela { background: radial-gradient(ellipse at 50% 30%, #ffffff, #eceef1); }
+html[data-estilo="ambar"][data-theme="dark"] .md-peca3d .peca3d-tela { background: radial-gradient(ellipse at 50% 30%, #2a2c31, #1c1d21); }
+
+/* ------------------------------ ícones e marcadores ativos ------------------------------ */
+html[data-estilo="ambar"] .ajustes-aba.ativa { background: var(--panel-2); color: var(--text-forte); border-radius: 14px; box-shadow: 0 1px 2px var(--sombra); }
+html[data-estilo="ambar"] select option { background: var(--panel-2); color: var(--text); }

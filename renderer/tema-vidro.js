@@ -31,14 +31,15 @@
   const selEstilo = document.getElementById('cfgEstilo');
   const selAnimacao = document.getElementById('cfgVidroAnimacao');
   const pintarAjustes = () => {
-    if (selEstilo) selEstilo.value = ehVidro() ? 'vidro' : 'padrao';
+    if (selEstilo) selEstilo.value = raiz.getAttribute('data-estilo') || 'padrao';
     if (selAnimacao) {
       selAnimacao.value = modo();
       selAnimacao.closest('.linha').hidden = !ehVidro();
     }
   };
   selEstilo?.addEventListener('change', () => {
-    if (selEstilo.value === 'vidro') raiz.setAttribute('data-estilo', 'vidro');
+    // os temas além do padrão (vidro, ambar): o valor da escolha vira o data-estilo
+    if (selEstilo.value !== 'padrao') raiz.setAttribute('data-estilo', selEstilo.value);
     else raiz.removeAttribute('data-estilo');
     gravar(ESTILO, selEstilo.value);
     window.pintarBotoesDoWindows?.();
