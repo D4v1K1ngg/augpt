@@ -30,12 +30,73 @@ const LIGAR_MS = 240 * 1000; // modelo de 14 GB no SSD: ~16 s; folga para disco 
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let modelos = [];
-const servidores = new Map(); // nome → { processo, url, relogio, assinatura, saida }
+const servidores = new Map(); // nome → { processo, url, relogio, assinatura, saida, ctx }
 let iniciarProcesso = spawn;
 let buscar = (...a) => fetch(...a);
 
+/*
+ * O motor (03/12, Davi: "os modelos instalados usando o llama.cpp, sem depender do Ollama rodando em segundo plano"):
+ * com `motor.ativo`, TODO modelo roda pelo llama-server — os que o Ollama já baixou (src/llm/modelos-do-ollama.js, sem o
+ * Ollama ligado) e os do catálogo —, e src/llm/ollama.js manda para cá também a lista, o que está ligado, os embeddings
+ * e as cópias com outros parâmetros. Medido em 03/12 (RTX 5070 Ti, b12340 Vulkan), Ollama × llama.cpp em tok/s: 9B
+ * 82×83, 4B 178×188, gpt-oss 167×176, Gemma 4 26B 136×128, Qwen3.8 27B 52×46 — com `--fit on` (o llama.cpp divide
+ * placa e RAM sozinho, como o Ollama; sem ele os grandes nem abriam), margem de 256 MB e a visão (mmproj) na RAM.
+ */
+const motor = { ativo: false, exe: '', importados: [], variantes: [], numCtx: 16384 };
+const EMBEDDING = /embed|bge-|bge$|nomic|minilm|e5-|gte-|snowflake/i;
+
 const semLatest = (n) => String(n || '').replace(/:latest$/, '');
 const assinatura = (m) => JSON.stringify([m.servidor, m.arquivo, m.mmproj || '', m.argumentos || '']);
+const todos = () => (motor.ativo ? [...modelos, ...motor.variantes, ...motor.importados] : modelos);
+const ehGerenciado = (m) => Boolean(m?.gerenciado);
+
+/** Um modelo do motor a partir dos arquivos (Ollama ou catálogo): os argumentos vêm dos parâmetros dele. */
+function doMotor({ nome, arquivo, mmproj = '', parametros = {}, origem = 'ollama' }) {
+  const embedding = EMBEDDING.test(nome);
+  const naCpu = Number(parametros.num_gpu) === 0;
+  const ctxProprio = Number(parametros.num_ctx) > 0 ? Math.max(2048, Number(parametros.num_ctx)) : 0;
+  return {
+    nome: semLatest(nome),
+    servidor: motor.exe,
+    arquivo,
+    mmproj: embedding ? '' : mmproj,
+    argumentos: '',
+    esforco: 'low',
+    folga: 0,
+    gerenciado: true,
+    origem,
+    embedding,
+    naCpu,
+    ctxProprio,
+    parametros,
+  };
+}
+
+/**
+ * Liga ou desliga o motor. `exe`: o llama-server; `importados`: os modelos lidos da pasta do Ollama (e, na fase 2, os
+ * do catálogo). Os servidores de modelos que mudaram ou sumiram desligam.
+ */
+function definirMotor({ ativo = false, exe = '', importados = [], numCtx } = {}) {
+  motor.ativo = Boolean(ativo && exe);
+  motor.exe = exe || '';
+  if (Number(numCtx) > 0) motor.numCtx = Number(numCtx);
+  motor.importados = motor.ativo ? importados.map((x) => doMotor(x)) : [];
+  for (const [nome] of servidores) if (!todos().some((m) => m.nome === nome)) parar(nome);
+  return estadoDoMotor();
+}
+const motorAtivo = () => motor.ativo;
+function estadoDoMotor() {
+  return { ativo: motor.ativo, exe: motor.exe, modelos: motor.importados.length + motor.variantes.length, ligados: ligados().map((x) => x.name) };
+}
+
+/** Uma cópia de um modelo com outros parâmetros (o Tev1 na CPU: num_gpu 0) — o mesmo arquivo, nada a baixar. */
+function criarVariante(nome, de, parametros = {}) {
+  const base = doLlamaCpp(de);
+  if (!base) throw new Error(`o modelo ${de} não está instalado`);
+  const v = doMotor({ nome, arquivo: base.arquivo, mmproj: base.mmproj, parametros: { ...(base.parametros || {}), ...parametros }, origem: 'variante' });
+  motor.variantes = [...motor.variantes.filter((x) => x.nome !== v.nome), v];
+  return v;
+}
 
 /** Separa os argumentos como o terminal ("-c 16384 --jinja", com aspas para caminho com espaço). */
 function separarArgumentos(texto) {
@@ -66,25 +127,35 @@ function definirModelos(lista = []) {
 /** O modelo do llama.cpp com esse nome (com ou sem ":latest"), ou null. */
 function doLlamaCpp(nome) {
   const n = semLatest(nome);
-  return n ? modelos.find((m) => m.nome === n) || null : null;
+  return n ? todos().find((m) => m.nome === n) || null : null;
 }
 
 /** Para a lista de modelos (no formato de /api/tags). */
 function naLista() {
-  return modelos.map((m) => {
+  return todos().map((m) => {
     let size = 0;
     try {
       size = fs.statSync(m.arquivo).size;
     } catch {
       // arquivo fora do lugar: aparece, e o erro vem ao ligar
     }
-    return { name: m.nome, model: m.nome, size, details: { family: 'llama.cpp', parameter_size: '', quantization_level: path.basename(m.arquivo) } };
+    const tamanho = /(\d+(?:\.\d+)?)b\b/i.exec(m.nome)?.[1];
+    return { name: m.nome, model: m.nome, size, details: { family: m.gerenciado ? m.nome.split(/[:/]/)[0] : 'llama.cpp', parameter_size: tamanho ? `${tamanho}B` : '', quantization_level: m.gerenciado ? '' : path.basename(m.arquivo) } };
   });
 }
 
-/** Os que estão ligados (no formato de /api/ps). */
+/** Os que estão ligados (no formato de /api/ps): na CPU, size_vram 0; os outros, contados como na placa. */
 function ligados() {
-  return [...servidores.entries()].filter(([, s]) => s.url).map(([nome]) => ({ name: nome, model: nome, size: 0, size_vram: 0 }));
+  return [...servidores.entries()].filter(([, s]) => s.url).map(([nome]) => {
+    const m = doLlamaCpp(nome);
+    let size = 0;
+    try {
+      size = fs.statSync(m?.arquivo || '').size;
+    } catch {
+      size = 0;
+    }
+    return { name: nome, model: nome, size, size_vram: m?.naCpu ? 0 : size };
+  });
 }
 
 function portaLivre() {
@@ -117,16 +188,31 @@ async function liberarPlaca(host) {
   }
 }
 
-async function _ligar(m, host) {
+/** Os argumentos do llama-server para um modelo do motor (o resto vem de `m.argumentos`, os do usuário). */
+function argumentosDoMotor(m, ctx) {
+  if (!ehGerenciado(m)) return [];
+  // embeddings: o pedaço inteiro num lote só (o llama-server recusa entrada maior que o lote físico)
+  if (m.embedding) return ['--embedding', '-c', '8192', '-b', '8192', '-ub', '8192', ...(m.naCpu ? ['-ngl', '0'] : ['--fit', 'on', '--fit-target', '256'])];
+  const lugar = m.naCpu ? ['-ngl', '0'] : ['--fit', 'on', '--fit-target', '256', ...(m.mmproj ? ['--no-mmproj-offload'] : [])];
+  return [...lugar, '-c', String(ctx), '--jinja'];
+}
+
+async function _ligar(m, host, ctx = 0) {
   if (!fs.existsSync(m.servidor)) throw new Error(`não achei o llama-server em ${m.servidor}`);
   if (!fs.existsSync(m.arquivo)) throw new Error(`não achei o modelo em ${m.arquivo}`);
-  // a placa é uma só: o outro modelo do llama.cpp desliga antes
-  for (const nome of servidores.keys()) if (nome !== m.nome) parar(nome);
-  await liberarPlaca(host);
+  // a placa é uma só para os modelos de conversa: o outro desliga antes. Embeddings e os da CPU (o Tev1 "-cpu") ficam
+  // ligados juntos — como o Ollama fazia com o nomic ao lado do modelo principal.
+  const grande = !m.embedding && !m.naCpu;
+  for (const [nome] of servidores) {
+    const outro = doLlamaCpp(nome);
+    if (nome !== m.nome && (!ehGerenciado(m) || (grande && outro && !outro.embedding && !outro.naCpu) || !outro)) parar(nome);
+  }
+  if (grande || !ehGerenciado(m)) await liberarPlaca(host);
   const porta = await portaLivre();
-  const args = ['-m', m.arquivo, ...(m.mmproj ? ['--mmproj', m.mmproj] : []), '--host', '127.0.0.1', '--port', String(porta), ...separarArgumentos(m.argumentos)];
+  const contexto = Math.max(ctx || 0, m.ctxProprio || 0, ehGerenciado(m) ? (m.ctxProprio ? 0 : motor.numCtx) : 0);
+  const args = ['-m', m.arquivo, ...(m.mmproj ? ['--mmproj', m.mmproj] : []), '--host', '127.0.0.1', '--port', String(porta), ...argumentosDoMotor(m, contexto), ...separarArgumentos(m.argumentos)];
   const p = iniciarProcesso(m.servidor, args, { cwd: path.dirname(m.servidor), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-  const s = { processo: p, url: null, assinatura: assinatura(m), saida: '', relogio: null };
+  const s = { processo: p, url: null, assinatura: assinatura(m), saida: '', relogio: null, ctx: contexto };
   servidores.set(m.nome, s);
   p.stderr?.on('data', (d) => (s.saida = (s.saida + d).slice(-3000)));
   p.on('exit', () => {
@@ -151,10 +237,12 @@ async function _ligar(m, host) {
 
 // as chamadas que chegam juntas no primeiro uso esperam o MESMO servidor ligar (o AuGPT faz várias em paralelo)
 const ligando = new Map();
-async function ligar(m, host) {
+async function ligar(m, host, ctx = 0) {
   const s = servidores.get(m.nome);
-  if (s?.url && s.assinatura === assinatura(m)) return s;
-  if (!ligando.has(m.nome)) ligando.set(m.nome, _ligar(m, host).finally(() => ligando.delete(m.nome)));
+  // pedido com contexto maior que o do servidor ligado (o modelo do motor liga com o numCtx dos Ajustes): religa maior
+  if (s?.url && s.assinatura === assinatura(m) && !(ehGerenciado(m) && !m.embedding && ctx > (s.ctx || 0))) return s;
+  if (s?.url && !ligando.has(m.nome)) parar(m.nome);
+  if (!ligando.has(m.nome)) ligando.set(m.nome, _ligar(m, host, ctx).finally(() => ligando.delete(m.nome)));
   return ligando.get(m.nome);
 }
 
@@ -203,18 +291,40 @@ function mensagensOpenAI(msgs = []) {
 function pedidoOpenAI(m, b) {
   const o = b.options || {};
   const formato = b.format === 'json' ? { response_format: { type: 'json_object' } } : b.format && typeof b.format === 'object' ? { response_format: { type: 'json_schema', json_schema: { name: 'saida', schema: b.format } } } : {};
+  // modelo do motor (03/12): o "pensar" do Ollama (think: false/true, ou "low"/"medium"/"high" no gpt-oss) vira o do
+  // modelo de conversa — enable_thinking (Qwen, Gemma) e reasoning_effort (gpt-oss) —, e os parâmetros que o Ollama
+  // guardou com o modelo (top_k, top_p, presence_penalty do Qwen 3.5) valem quando o pedido não diz
+  const p = ehGerenciado(m) ? m.parametros || {} : {};
+  const think = b.think;
+  const esforco = typeof think === 'string' ? think : m.esforco;
+  const pensa = ehGerenciado(m) && think !== undefined ? { enable_thinking: think !== false } : {};
+  const amostra = {};
+  for (const [de, para] of [['top_k', 'top_k'], ['top_p', 'top_p'], ['min_p', 'min_p'], ['presence_penalty', 'presence_penalty'], ['frequency_penalty', 'frequency_penalty'], ['repeat_penalty', 'repeat_penalty'], ['seed', 'seed']]) {
+    const v = o[de] ?? p[de];
+    if (v !== undefined) amostra[para] = v;
+  }
+  const paradas = o.stop ?? p.stop;
   return {
     messages: mensagensOpenAI(b.messages),
     stream: Boolean(b.stream),
     ...(b.stream ? { stream_options: { include_usage: true } } : {}),
-    temperature: o.temperature ?? 0.6,
+    temperature: o.temperature ?? p.temperature ?? 0.6,
+    ...amostra,
+    ...(paradas ? { stop: paradas } : {}),
     // o modelo que pensa mesmo com o esforço no mínimo: folga no limite (como o AuGPT faz com o gpt-oss)
     ...(o.num_predict > 0 ? { max_tokens: o.num_predict + m.folga } : {}),
     ...(Array.isArray(b.tools) && b.tools.length ? { tools: b.tools } : {}),
     ...formato,
-    reasoning_effort: m.esforco,
-    chat_template_kwargs: { reasoning_effort: m.esforco },
+    reasoning_effort: esforco,
+    chat_template_kwargs: { reasoning_effort: esforco, ...pensa },
   };
+}
+
+/** As capacidades no formato do Ollama (/api/show), pelo que se sabe do modelo sem abri-lo. */
+function capacidadesDe(m) {
+  if (m.embedding) return ['embedding'];
+  const pensa = /qwen3|qwq|deepseek-r1|gpt-oss|gemma4|glm|magistral|phi4-reason|inkling/i.test(m.nome) ? ['thinking'] : [];
+  return ['completion', 'tools', ...pensa, ...(m.mmproj ? ['vision'] : [])];
 }
 
 const chamadasOllama = (calls) =>
@@ -236,15 +346,31 @@ const json = (dados, status = 200) => new Response(JSON.stringify(dados), { stat
  * cheio é reconhecido por src/llm/ollama.js, que reduz o pedido e tenta de novo).
  */
 async function responderComoOllama(m, caminho, corpo = {}, { signal, host } = {}) {
-  if (caminho.startsWith('/api/show')) return json({ capabilities: ['completion', 'tools', ...(m.mmproj ? ['vision'] : [])], details: { family: 'llama.cpp' } });
+  if (caminho.startsWith('/api/show')) return json({ capabilities: capacidadesDe(m), details: { family: ehGerenciado(m) ? m.nome.split(/[:/]/)[0] : 'llama.cpp' } });
   if (caminho.startsWith('/api/generate')) {
     if (corpo.keep_alive === 0 || corpo.keep_alive === '0') parar(m.nome);
     return json({ done: true });
   }
+  // embeddings (03/12): o servidor do modelo de embedding, /v1/embeddings → o formato de /api/embed do Ollama
+  if (caminho.startsWith('/api/embed')) {
+    let s;
+    try {
+      s = await ligar(m, host);
+    } catch (err) {
+      return json({ error: err.message }, 503);
+    }
+    adiarDesligamento(m);
+    const entrada = Array.isArray(corpo.input) ? corpo.input : [corpo.input ?? corpo.prompt ?? ''];
+    const r = await buscar(`${s.url}/v1/embeddings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input: entrada }), signal });
+    if (!r.ok) return json({ error: (await r.text()).slice(0, 2000) }, r.status);
+    const j = await r.json();
+    const lista = [...(j.data || [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((d) => d.embedding);
+    return json({ model: m.nome, embeddings: lista });
+  }
   if (!caminho.startsWith('/api/chat')) return json({ error: `${caminho} não existe para modelo do llama.cpp` }, 404);
   let s;
   try {
-    s = await ligar(m, host);
+    s = await ligar(m, host, Number(corpo.options?.num_ctx) || 0);
   } catch (err) {
     return json({ error: err.message }, 503);
   }
@@ -284,6 +410,8 @@ async function responderComoOllama(m, caminho, corpo = {}, { signal, host } = {}
     async start(ctrl) {
       let resto = '';
       let uso = {};
+      let fim = 'stop';
+      const chamadas = []; // as chamadas de ferramenta chegam em pedaços (o nome, depois os argumentos aos poucos)
       try {
         for await (const pedaco of r.body) {
           resto += Buffer.from(pedaco).toString('utf8');
@@ -299,11 +427,21 @@ async function responderComoOllama(m, caminho, corpo = {}, { signal, host } = {}
               continue;
             }
             if (j.usage) uso = j.usage;
-            const conteudo = j.choices?.[0]?.delta?.content;
-            if (conteudo) ctrl.enqueue(linha({ model: m.nome, done: false, message: { role: 'assistant', content: conteudo } }));
+            const delta = j.choices?.[0]?.delta || {};
+            if (j.choices?.[0]?.finish_reason) fim = j.choices[0].finish_reason;
+            // o que o modelo pensa vem à parte (reasoning_content): no Ollama, message.thinking — a tela mostra "pensando…"
+            if (delta.reasoning_content) ctrl.enqueue(linha({ model: m.nome, done: false, message: { role: 'assistant', content: '', thinking: delta.reasoning_content } }));
+            if (delta.content) ctrl.enqueue(linha({ model: m.nome, done: false, message: { role: 'assistant', content: delta.content } }));
+            for (const c of delta.tool_calls || []) {
+              const i = c.index ?? chamadas.length;
+              chamadas[i] ||= { function: { name: '', arguments: '' } };
+              if (c.function?.name) chamadas[i].function.name += c.function.name;
+              if (c.function?.arguments) chamadas[i].function.arguments += c.function.arguments;
+            }
           }
         }
-        ctrl.enqueue(linha({ model: m.nome, done: true, done_reason: 'stop', message: { role: 'assistant', content: '' }, prompt_eval_count: uso.prompt_tokens || 0, eval_count: uso.completion_tokens || 0, total_duration: (Date.now() - t0) * 1e6 }));
+        if (chamadas.length) ctrl.enqueue(linha({ model: m.nome, done: false, message: { role: 'assistant', content: '', tool_calls: chamadasOllama(chamadas.filter(Boolean)) } }));
+        ctrl.enqueue(linha({ model: m.nome, done: true, done_reason: fim === 'length' ? 'length' : 'stop', message: { role: 'assistant', content: '' }, prompt_eval_count: uso.prompt_tokens || 0, eval_count: uso.completion_tokens || 0, total_duration: (Date.now() - t0) * 1e6 }));
         ctrl.close();
       } catch (err) {
         ctrl.error(err);
@@ -327,4 +465,4 @@ function estado() {
   return modelos.map((m) => ({ ...m, ligado: Boolean(servidores.get(m.nome)?.url) }));
 }
 
-module.exports = { liberarPlaca, definirModelos, doLlamaCpp, naLista, ligados, responderComoOllama, parar, pararTodos, estado, separarArgumentos, mensagensOpenAI, pedidoOpenAI, _paraTestes };
+module.exports = { liberarPlaca, definirModelos, definirMotor, motorAtivo, estadoDoMotor, criarVariante, doLlamaCpp, naLista, ligados, responderComoOllama, parar, pararTodos, estado, separarArgumentos, mensagensOpenAI, pedidoOpenAI, capacidadesDe, _paraTestes };

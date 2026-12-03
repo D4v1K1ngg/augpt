@@ -121,6 +121,23 @@ async function comReducaoDeContexto(messages, numPredict, signal, enviar) {
   }
 }
 
+/**
+ * Com o motor próprio, o que o Ollama respondia sem um modelo: a versão, a lista (listModels junta a do llama.cpp), o
+ * que está ligado (psModels junta), a cópia com outros parâmetros (o Tev1 na CPU). O decisor do Tev1 (/v1/systemone) é
+ * do Ollama e não existe no llama.cpp: o erro faz quem chama usar as regras do código, como sem o Tev1. Devolve o JSON,
+ * ou null (o pedido segue para o modelo).
+ */
+function respostaDoMotor(path, body) {
+  if (path === '/api/version') return { version: `llama.cpp (${llamacpp.estadoDoMotor().modelos} modelos)` };
+  if (path === '/api/tags' || path === '/api/ps') return { models: [] };
+  if (path === '/api/create') {
+    llamacpp.criarVariante(body?.model, body?.from, body?.parameters || {});
+    return { status: 'success' };
+  }
+  if (path === '/v1/systemone') throw erroDoOllama(501, JSON.stringify({ error: 'o decisor do Tev1 só existe no Ollama' }), 400);
+  return null;
+}
+
 async function request(host, path, { method = 'POST', body, signal, timeout = 300000 } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error('timeout')), timeout);
@@ -143,7 +160,13 @@ async function request(host, path, { method = 'POST', body, signal, timeout = 30
   }
 
   try {
+    // o motor próprio (03/12, src/llm/llamacpp.js): sem o Ollama no ar, o llama.cpp responde também o que não tem modelo
+    if (llamacpp.motorAtivo()) {
+      const semModelo = respostaDoMotor(path, body);
+      if (semModelo) return semModelo;
+    }
     const doLlama = body?.model ? llamacpp.doLlamaCpp(body.model) : null;
+    if (!doLlama && body?.model && llamacpp.motorAtivo()) throw erroDoOllama(404, JSON.stringify({ error: `o modelo "${body.model}" não está instalado` }), 400);
     const res = doLlama
       ? await llamacpp.responderComoOllama(doLlama, path, body, { signal: controller.signal, host })
       : await fetch(`${host.replace(/\/$/, '')}${path}`, {
@@ -566,6 +589,7 @@ async function chatStreamUmaVez({
     options: { temperature, num_ctx: contextoSemRecarga(host, model, numCtx), num_predict: limiteDeSaida(model, numPredict), ...(numGpu === undefined ? {} : { num_gpu: numGpu }) },
   };
   const doLlama = llamacpp.doLlamaCpp(model);
+  if (!doLlama && llamacpp.motorAtivo()) throw erroDoOllama(404, JSON.stringify({ error: `o modelo "${model}" não está instalado` }), 400);
   const res = doLlama
     ? await llamacpp.responderComoOllama(doLlama, '/api/chat', corpo, { signal, host })
     : await fetch(`${host.replace(/\/$/, '')}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo), signal });

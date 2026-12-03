@@ -216,6 +216,15 @@ function configDoApp() {
   }
   // modelos pelo llama.cpp dos Ajustes (22/11): --modelo=inkling-2-mini vai ao llama-server, como no app
   require('../src/llm/llamacpp').definirModelos(cfg.modelosLlamaCpp);
+  // --motor=llamacpp (03/12): o motor próprio, sem o Ollama — os modelos que o Ollama baixou, pelo llama-server
+  if ((args.motor || cfg.motor) === 'llamacpp') {
+    const { pastaDoOllama, modelosDoOllama } = require('../src/llm/modelos-do-ollama');
+    const comp = path.join(DADOS_DO_APP, 'componentes');
+    const exe = [cfg.llamaServer, path.join(comp, 'llamacpp', 'bin', 'llama-server.exe'), path.join(comp, 'reranker', 'bin', 'llama-server.exe')].find((p) => p && fs.existsSync(p));
+    const m = require('../src/llm/llamacpp').definirMotor({ ativo: true, exe, importados: modelosDoOllama(pastaDoOllama({ config: cfg })).filter((x) => x.compativel), numCtx: cfg.numCtx });
+    console.log(amarelo(`  motor llama.cpp: ${m.modelos} modelos, ${exe}`));
+    cfg.motor = 'llamacpp';
+  }
   cfg.autonomy = 'auto';
   cfg.ferramentasDesativadas = [...new Set([...(cfg.ferramentasDesativadas || []), ...FERRAMENTAS_FORA])];
   return { cfg, modelo: args.modelo || salvo.model || DEFAULTS.model || 'llama3.1:8b' };

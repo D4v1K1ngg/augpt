@@ -597,6 +597,8 @@ function filtrarPatchDeConfig(patch) {
   delete seguro.acessoCelularCodigo; // só por `remoto:novoCodigo`
   delete seguro.buscaLocalPastas; // só pela janela de escolher pasta (`buscaLocal:adicionarPasta`)
   delete seguro.modelosLlamaCpp; // só por `llamacpp:salvar`, que confirma cada programa novo
+  delete seguro.llamaServer; // o programa que o motor roda (03/12): nunca vem da página
+  delete seguro.pastaModelosOllama; // só pela janela de escolher pasta
   if (seguro.autonomy === 'auto' && config.data.autonomy !== 'auto') {
     const escolha = dialog.showMessageBoxSync(win, {
       type: 'warning',
@@ -630,9 +632,27 @@ ipcMain.handle('config:set', (_e, patch) => {
   if (patch && 'atalhoDaTela' in patch) estadoDoAtalho = aplicarAtalhoDaTela();
   if (patch && 'acessoCelular' in patch) aplicarAcessoCelular().catch(() => {});
   if (patch && 'nomeDaChamada' in patch) aplicarNomeDaChamada({ zerar: String(patch.nomeDaChamada || '') !== nomeAntesDoPatch });
+  if (patch && ('motor' in patch || 'numCtx' in patch)) aplicarMotor();
   if (agent) Object.assign(agent.config, configParaAgente());
   return dados;
 });
+
+/**
+ * O motor dos modelos (03/12): com `motor: 'llamacpp'`, o llama-server roda os modelos — os que o Ollama já baixou
+ * (lidos da pasta dele, sem o Ollama no ar) e os do catálogo. O programa: o escolhido pelo processo principal, o do
+ * componente, ou o que o reranker já baixou (o mesmo llama.cpp).
+ */
+function llamaServerDoMotor() {
+  const comp = path.join(app.getPath('userData'), 'componentes');
+  return [config.data.llamaServer, path.join(comp, 'llamacpp', 'bin', 'llama-server.exe'), path.join(comp, 'reranker', 'bin', 'llama-server.exe')].find((p) => p && fs.existsSync(p)) || '';
+}
+function aplicarMotor() {
+  const llamacpp = require('../src/llm/llamacpp');
+  const { pastaDoOllama, modelosDoOllama } = require('../src/llm/modelos-do-ollama');
+  const ativo = config.data.motor === 'llamacpp';
+  const importados = ativo ? modelosDoOllama(pastaDoOllama({ config: config.data })).filter((m) => m.compativel) : [];
+  return llamacpp.definirMotor({ ativo, exe: llamaServerDoMotor(), importados, numCtx: config.data.numCtx });
+}
 
 /**
  * Reaproveita a MESMA checagem de saúde já usada no início e no polling de
@@ -3410,6 +3430,7 @@ app.whenReady().then(() => {
   conferirVersaoNova();
   aplicarCalibracoes(); // a placa calibrada (19/10): o num_gpu medido vale desde a primeira chamada
   require('../src/llm/llamacpp').definirModelos(config.data.modelosLlamaCpp); // modelos pelo llama.cpp (22/11)
+  aplicarMotor(); // o motor próprio (03/12): com motor 'llamacpp', sem o Ollama
   // Fase 2: instalação nova (config.json ainda não existia) em computador com
   // pouca memória já começa com padrões mais leves — nunca mexe em quem já
   // usa o app (ver padroesPorHardware, src/primeiro-uso.js).

@@ -14,6 +14,11 @@ const DEFAULTS = {
   // 22/11: o embedding que escolhe os trechos das páginas, separado da memória (src/agent/embed-paginas.js); sem ele
   // instalado, as páginas usam o embedModel, como antes
   embedPaginas: 'embeddinggemma:300m',
+  // o motor dos modelos (03/12, src/llm/llamacpp.js): 'llamacpp' roda tudo pelo llama-server, sem o Ollama no ar (os
+  // modelos que o Ollama já baixou são lidos da pasta dele); 'ollama' é o caminho de antes
+  motor: 'ollama',
+  pastaModelosOllama: '', // vazio: OLLAMA_MODELS ou ~/.ollama/models
+  llamaServer: '', // vazio: o do componente (Ajustes → Componentes); só muda pelo processo principal
   // reranker (Ajustes → Componentes, src/reranker.js): liga sozinho ao instalar; quantos dos primeiros trechos ele reordena
   reranker: false,
   rerankerQuantos: 20,
