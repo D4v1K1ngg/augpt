@@ -1267,7 +1267,15 @@
 
       <!-- ---------------- Modelos ---------------- -->
       <div class="ajustes-painel" id="ajModelos" hidden>
-        <header class="pagina-topo"><div><h1>Modelos</h1><p>Os modelos de IA instalados no Ollama e os recomendados para este computador.</p></div></header>
+        <header class="pagina-topo"><div><h1>Modelos</h1><p>Os modelos de IA instalados e os recomendados para este computador.</p></div></header>
+        <!-- 03/12: o motor próprio (llama.cpp) roda os modelos sem o Ollama no ar; o Ollama fica opcional -->
+        <section class="grupo">
+          <h2>Motor</h2>
+          <label class="linha"><span class="linha-texto"><span>Quem roda os modelos</span><small>O llama.cpp roda dentro do AuGPT, sem programa em segundo plano, e usa também os modelos que o Ollama já baixou.</small></span>
+            <select id="cfgMotor"><option value="llamacpp">llama.cpp (dentro do AuGPT)</option><option value="ollama">Ollama</option></select>
+          </label>
+          <div class="linha"><span class="linha-texto"><span>Pasta dos modelos</span><small id="motorPasta"></small></span><button type="button" class="btn-secundario" id="btnMotorPasta">Escolher…</button></div>
+        </section>
         <section class="grupo">
           <h2>Instalados <span class="contador" id="modelosTotal">0</span></h2>
           <div class="dom-lista" id="modelosInstalados"></div>
@@ -1289,7 +1297,7 @@
             <div class="teste-resultado" id="bmStatus"></div>
             <div class="bm-progresso" id="bmProgresso" hidden><i id="bmProgressoBarra" style="width:0%"></i></div>
           </div>
-          <p class="dica">Os nomes são os do catálogo do Ollama (ollama.com/library). Baixar de novo um modelo já instalado traz a versão mais nova dele.</p>
+          <p class="dica">Com o motor próprio (llama.cpp), os modelos vêm do Hugging Face e cada arquivo tem o SHA-256 conferido; os que o Ollama já baixou são usados direto, sem baixar de novo. Com o Ollama, os nomes são os do catálogo dele (ollama.com/library).</p>
         </section>
         <section class="grupo fora-do-simples">
           <h2>Especialistas</h2>
@@ -1898,11 +1906,6 @@
           <small>Você chama o AuGPT falando esse nome — "Jarvis, vai chover amanhã?". Nomes com duas ou mais sílabas e pouco usados na conversa são os mais fáceis de reconhecer. Dá para trocar em Ajustes.</small>
         </div>
       </div>
-      <ul class="bv-pilares">
-        <li><b>Privado</b><span>O modelo roda no seu PC; só as buscas na web saem dele.</span></li>
-        <li><b>Pesquisa de verdade</b><span>Lê várias fontes, cruza os números e mostra de onde veio cada informação.</span></li>
-        <li><b>Ferramentas</b><span>Testa a internet, lê o seu PC, cria gráficos, documentos e imagens.</span></li>
-      </ul>
       <div class="bv-acoes-tela"><span class="bv-espaco"></span><button class="btn-primario bv-grande" id="bvIr2" type="button">Continuar</button></div>
     </section>
 
@@ -1913,8 +1916,10 @@
       </div>
       <h2 class="bv-grupo">Essencial</h2>
       <ol class="bv-etapas" id="bvEtapas"></ol>
-      <h2 class="bv-grupo">Opcional</h2>
-      <ol class="bv-etapas bv-opcionais" id="bvOpcionais"></ol>
+      <details class="bv-mais">
+        <summary class="bv-grupo">Mais recursos <em>opcional — dá para instalar depois em Ajustes</em></summary>
+        <ol class="bv-etapas bv-opcionais" id="bvOpcionais"></ol>
+      </details>
       <div class="bv-acoes-tela">
         <button class="btn-secundario" id="bvVoltar1" type="button">Voltar</button>
         <button class="btn-secundario" id="bvVerificar" type="button">Verificar de novo</button>

@@ -61,6 +61,7 @@ function preencherConfig() {
   $('cfgVerificarAmbiguidade').checked = config.verificarAmbiguidade !== false;
   $('cfgCriacaoAutomaticaDeSkills').checked = config.criacaoAutomaticaDeSkills !== false;
   $('cfgTemp').value = config.temperature;
+  $('cfgMotor').value = config.motor === 'llamacpp' ? 'llamacpp' : 'ollama';
   $('cfgCtx').value = config.numCtx;
   $('cfgCtxRedacao').value = config.numCtxRedacao || '';
   $('cfgShell').value = Math.round(config.shellTimeoutMs / 1000);
@@ -120,6 +121,7 @@ async function salvarAjustes() {
     // Campo vazio mantém o valor atual — antes, temperatura em branco virava 0
     // e janela de contexto em branco virava 8192 (diferente do padrão, 16384).
     temperature: $('cfgTemp').value === '' ? config.temperature : Number($('cfgTemp').value),
+    motor: $('cfgMotor').value,
     numCtx: Number($('cfgCtx').value) || config.numCtx,
     numCtxRedacao: Number($('cfgCtxRedacao').value) || null,
     shellTimeoutMs: segundos,
@@ -162,7 +164,9 @@ async function salvarAjustes() {
   aviso.textContent = 'Salvo ✓';
   clearTimeout(salvarAjustes.t);
   salvarAjustes.t = setTimeout(() => (aviso.textContent = ''), 1600);
-  if (antes.host !== config.host) verificarOllama();
+  if (antes.host !== config.host || antes.motor !== config.motor) verificarOllama();
+  // o motor (03/12): a lista de modelos muda junto
+  if (antes.motor !== config.motor) carregarModelos().then(() => carregarModelosEComponentes());
   if (antes.usarSearxngEmbutido !== config.usarSearxngEmbutido) {
     if (config.usarSearxngEmbutido) await api.searxngRuntime.iniciar();
     else await api.searxngRuntime.parar();
@@ -1211,6 +1215,8 @@ function pintarSugestoesModelos() {
 }
 
 function pintarModelosInstalados() {
+  $('motorPasta').textContent = verificacao?.motor ? `${verificacao.motor.pasta}${verificacao.motor.livreGB != null ? ` · ${String(verificacao.motor.livreGB).replace('.', ',')} GB livres` : ''}` : 'só com o llama.cpp';
+  $('btnMotorPasta').disabled = !verificacao?.motor;
   const nomes = verificacao?.modelos || [];
   $('modelosTotal').textContent = nomes.length;
   const embed = config.embedModel || 'nomic-embed-text';
@@ -1218,10 +1224,10 @@ function pintarModelosInstalados() {
     ? nomes
         .map((n) => {
           const papel = n === config.model ? 'principal' : n === embed || n === `${embed}:latest` ? 'embedding' : '';
-          return `<div class="dom-item"><span class="dom-nome"><b>${esc(n)}</b>${papel ? ` <small>· ${papel}</small>` : ''}</span><button class="btn-linha" data-atualizar="${esc(n)}">Atualizar</button></div>`;
+          return `<div class="dom-item"><span class="dom-nome"><b>${esc(n)}</b>${papel ? ` <small>· ${papel}</small>` : ''}</span>${verificacao?.motor ? '' : `<button class="btn-linha" data-atualizar="${esc(n)}">Atualizar</button>`}</div>`;
         })
         .join('')
-    : `<p class="dica">${verificacao?.ollama?.online === false ? 'O Ollama está desligado — ligue-o para ver os modelos.' : 'Nenhum modelo instalado.'}</p>`;
+    : `<p class="dica">${verificacao?.ollama?.online === false && !verificacao?.motor ? 'O Ollama está desligado — ligue-o para ver os modelos.' : 'Nenhum modelo instalado.'}</p>`;
 }
 
 function pintarComponentes() {
@@ -1432,6 +1438,10 @@ $('btnCompYtVoltar').addEventListener('click', async () => {
   const r = await api.componentes.voltarYtdlp();
   $('compYtStatus').textContent = r.ok ? `voltou para ${r.estado.instalada}` : `erro: ${r.error}`;
   await carregarModelosEComponentes();
+});
+
+$('btnMotorPasta').addEventListener('click', async () => {
+  if ((await api.boasVindas.escolherPastaModelos()).ok) await carregarModelos().then(() => carregarModelosEComponentes());
 });
 
 async function baixarModelo(nome) {

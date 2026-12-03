@@ -599,6 +599,7 @@ function filtrarPatchDeConfig(patch) {
   delete seguro.modelosLlamaCpp; // só por `llamacpp:salvar`, que confirma cada programa novo
   delete seguro.llamaServer; // o programa que o motor roda (03/12): nunca vem da página
   delete seguro.pastaModelosOllama; // só pela janela de escolher pasta
+  delete seguro.pastaModelos;
   if (seguro.autonomy === 'auto' && config.data.autonomy !== 'auto') {
     const escolha = dialog.showMessageBoxSync(win, {
       type: 'warning',
@@ -627,12 +628,13 @@ ipcMain.handle('config:restaurar', () => {
 
 ipcMain.handle('config:set', (_e, patch) => {
   const nomeAntesDoPatch = String(config.data.nomeDaChamada || '');
+  const motorAntes = `${config.data.motor}|${config.data.numCtx}`;
   const dados = config.save(filtrarPatchDeConfig(patch));
   if (patch && 'nomeDoUsuario' in patch) gravarNomeNaMemoria(patch.nomeDoUsuario);
   if (patch && 'atalhoDaTela' in patch) estadoDoAtalho = aplicarAtalhoDaTela();
   if (patch && 'acessoCelular' in patch) aplicarAcessoCelular().catch(() => {});
   if (patch && 'nomeDaChamada' in patch) aplicarNomeDaChamada({ zerar: String(patch.nomeDaChamada || '') !== nomeAntesDoPatch });
-  if (patch && ('motor' in patch || 'numCtx' in patch)) aplicarMotor();
+  if (`${config.data.motor}|${config.data.numCtx}` !== motorAntes) aplicarMotor(); // a página manda tudo a cada ajuste
   if (agent) Object.assign(agent.config, configParaAgente());
   return dados;
 });
@@ -646,11 +648,20 @@ function llamaServerDoMotor() {
   const comp = path.join(app.getPath('userData'), 'componentes');
   return [config.data.llamaServer, path.join(comp, 'llamacpp', 'bin', 'llama-server.exe'), path.join(comp, 'reranker', 'bin', 'llama-server.exe')].find((p) => p && fs.existsSync(p)) || '';
 }
+/** Onde o AuGPT baixa os modelos: a escolhida, senão ao lado da pasta do Ollama (F:\ollama\modelos-gguf), senão na do AuGPT. */
+function pastaDosModelos() {
+  if (config.data.pastaModelos) return config.data.pastaModelos;
+  const doOllama = require('../src/llm/modelos-do-ollama').pastaDoOllama({ config: config.data });
+  return doOllama ? path.join(path.dirname(doOllama), 'modelos-gguf') : path.join(app.getPath('userData'), 'modelos');
+}
 function aplicarMotor() {
   const llamacpp = require('../src/llm/llamacpp');
   const { pastaDoOllama, modelosDoOllama } = require('../src/llm/modelos-do-ollama');
   const ativo = config.data.motor === 'llamacpp';
-  const importados = ativo ? modelosDoOllama(pastaDoOllama({ config: config.data })).filter((m) => m.compativel) : [];
+  // os baixados pelo AuGPT primeiro: com o mesmo nome no Ollama, vale o do catálogo
+  const baixados = ativo ? require('../src/llm/baixar-modelos').baixados(pastaDosModelos()) : [];
+  const doOllama = ativo ? modelosDoOllama(pastaDoOllama({ config: config.data })).filter((m) => m.compativel && !baixados.some((b) => b.nome === m.nome)) : [];
+  const importados = [...baixados, ...doOllama];
   return llamacpp.definirMotor({ ativo, exe: llamaServerDoMotor(), importados, numCtx: config.data.numCtx });
 }
 
@@ -674,6 +685,8 @@ ipcMain.handle('ollama:health', async () => {
     ofertaOllamaJaMostrada = false;
     return saude;
   }
+  // motor próprio (03/12): o Ollama é opcional — nunca oferecer ligá-lo (sem modelo ainda, quem resolve é Ajustes → Modelos)
+  if (config.data.motor === 'llamacpp') return { ...saude, motorProprio: true };
   // Ollama de outro PC (19/10): ligar o DESTE computador não resolve
   if (!ollamaRemoto.ehLocal(config.data.host)) return { ...saude, remoto: true };
   if (debounce.atingiuLimiar && !ofertaOllamaJaMostrada) {
@@ -754,6 +767,16 @@ ipcMain.handle('ollama:iniciar', async (_e, { lembrar } = {}) => {
  */
 ipcMain.handle('ollama:pull', async (_e, { nome } = {}) => {
   try {
+    // motor próprio (03/12): os modelos do catálogo vêm do Hugging Face, conferidos pelo SHA-256, sem o Ollama
+    if (config.data.motor === 'llamacpp') {
+      const catalogo = require('../src/llm/baixar-modelos');
+      if (!catalogo.catalogo().some((x) => x.id === nome)) throw new Error(`"${nome}" não está no catálogo do motor próprio — escolha um da lista`);
+      const emitir = (p) => enviar('ollama-pull-progresso', { status: p.texto, total: 100, completed: p.porcento ?? null });
+      if (!llamaServerDoMotor()) await catalogo.instalarPrograma(path.join(app.getPath('userData'), 'componentes', 'llamacpp'), { emitir });
+      await catalogo.baixar(nome, pastaDosModelos(), { emitir });
+      aplicarMotor();
+      return { ok: true, status: 'success', via: 'catalogo' };
+    }
     // com novas tentativas e, se preciso, pelo programa `ollama pull` (src/baixar-modelo.js)
     const r = await require('../src/baixar-modelo').baixarModelo(nome, {
       host: config.data.host,
@@ -2322,8 +2345,20 @@ ipcMain.handle('boasVindas:verificar', async () => {
       modelos = [];
     }
   }
+  // motor próprio (03/12): o que conta é a pasta dos modelos (e os que o Ollama já baixou), não o Ollama no ar
+  let motor = null;
+  if (config.data.motor === 'llamacpp') {
+    const { pastaDoOllama, modelosDoOllama } = require('../src/llm/modelos-do-ollama');
+    const pasta = pastaDosModelos();
+    const doOllama = modelosDoOllama(pastaDoOllama({ config: config.data })).filter((m) => m.compativel);
+    const baixados = require('../src/llm/baixar-modelos').baixados(pasta);
+    modelos = [...new Set([...modelos, ...baixados.map((m) => m.nome), ...doOllama.map((m) => m.nome)])];
+    motor = { pasta, livreGB: verificadorDeHardware.espacoLivreGB(pasta), doOllama: doOllama.length, programa: Boolean(llamaServerDoMotor()) };
+    computador.discoLivreGB = motor.livreGB;
+  }
   return {
     computador,
+    motor,
     recomendacao: verificadorDeHardware.recomendarModelos(computador),
     ollama: { online: saude.online, instalado: saude.online || ollamaRuntime.localizarBinario().encontrado },
     modelos,
@@ -2342,6 +2377,15 @@ ipcMain.handle('boasVindas:instalarOllama', async () =>
     ligar: () => ollamaRuntime.localizarEIniciar(config.data.host),
   })
 );
+
+// a pasta dos modelos do motor próprio: só pela janela do Windows (nunca um caminho vindo da página)
+ipcMain.handle('boasVindas:escolherPastaModelos', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Pasta dos modelos de IA', defaultPath: pastaDosModelos(), properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return { ok: false };
+  config.save({ pastaModelos: r.filePaths[0] });
+  aplicarMotor();
+  return { ok: true, pasta: r.filePaths[0] };
+});
 
 ipcMain.handle('boasVindas:ligarOllama', () => ollamaRuntime.localizarEIniciar(config.data.host));
 

@@ -1,0 +1,366 @@
+{
+  "gerado": "2026-12-03",
+  "modelos": [
+    {
+      "id": "qwen3.5:27b",
+      "parametros": {
+        "temperature": 1,
+        "top_k": 20,
+        "top_p": 0.95,
+        "presence_penalty": 1.5
+      },
+      "nome": "Qwen 3.5 27B",
+      "grupo": "conversa",
+      "placaGB": 20,
+      "recursos": [
+        "vê imagens",
+        "pensa antes de responder"
+      ],
+      "resumo": "Para placas de 20 GB ou mais: o maior da família, mais cuidadoso que o 9B, porém mais lento.",
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF",
+      "bytes": 17668419744,
+      "arquivos": [
+        {
+          "arquivo": "Qwen3.5-27B-Q4_K_M.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF/resolve/main/Qwen3.5-27B-Q4_K_M.gguf",
+          "bytes": 16740812704,
+          "sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806"
+        },
+        {
+          "arquivo": "qwen3.5-27b-visao.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 927607040,
+          "sha256": "458bc46d8f275866fde5d88c9c554d9d462a6e8e3a028090d9850e17ab6a1217",
+          "visao": true
+        }
+      ]
+    },
+    {
+      "id": "qwen3.5:9b",
+      "parametros": {
+        "temperature": 1,
+        "top_k": 20,
+        "top_p": 0.95,
+        "presence_penalty": 1.5
+      },
+      "nome": "Qwen 3.5 9B",
+      "grupo": "conversa",
+      "placaGB": 8,
+      "recursos": [
+        "vê imagens",
+        "pensa antes de responder"
+      ],
+      "resumo": "O modelo em que o AuGPT foi ajustado e medido: a melhor nota nas réguas de pesquisa para placas de 8 a 12 GB.",
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
+      "bytes": 6598688544,
+      "arquivos": [
+        {
+          "arquivo": "Qwen3.5-9B-Q4_K_M.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
+          "bytes": 5680522464,
+          "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+        },
+        {
+          "arquivo": "qwen3.5-9b-visao.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 918166080,
+          "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
+          "visao": true
+        }
+      ]
+    },
+    {
+      "id": "qwen3.5:9b-q8_0",
+      "parametros": {
+        "temperature": 1,
+        "top_k": 20,
+        "top_p": 0.95,
+        "presence_penalty": 1.5
+      },
+      "nome": "Qwen 3.5 9B · Q8",
+      "grupo": "conversa",
+      "placaGB": 12,
+      "recursos": [
+        "vê imagens",
+        "pensa antes de responder"
+      ],
+      "resumo": "O mesmo 9B com mais precisão (8 bits): respostas um pouco mais fiéis, para placas de 12 GB ou mais.",
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
+      "bytes": 10445668128,
+      "arquivos": [
+        {
+          "arquivo": "Qwen3.5-9B-Q8_0.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q8_0.gguf",
+          "bytes": 9527502048,
+          "sha256": "809626574d0cb43d4becfa56169980da2bb448f2299270f7be443cb89d0a6ae4"
+        },
+        {
+          "arquivo": "qwen3.5-9b-q8_0-visao.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 918166080,
+          "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
+          "visao": true
+        }
+      ]
+    },
+    {
+      "id": "qwen3.5:4b",
+      "parametros": {
+        "temperature": 1,
+        "top_k": 20,
+        "top_p": 0.95,
+        "presence_penalty": 1.5
+      },
+      "nome": "Qwen 3.5 4B",
+      "grupo": "conversa",
+      "placaGB": 4.5,
+      "recursos": [
+        "vê imagens",
+        "pensa antes de responder"
+      ],
+      "resumo": "Para placas de 4,5 a 8 GB: cabe inteiro e responde rápido (188 tokens/s numa RTX 5070 Ti).",
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF",
+      "bytes": 3413361504,
+      "arquivos": [
+        {
+          "arquivo": "Qwen3.5-4B-Q4_K_M.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
+          "bytes": 2740937888,
+          "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+        },
+        {
+          "arquivo": "qwen3.5-4b-visao.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 672423616,
+          "sha256": "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864",
+          "visao": true
+        }
+      ]
+    },
+    {
+      "id": "qwen3.5:2b",
+      "parametros": {
+        "temperature": 1,
+        "top_k": 20,
+        "top_p": 0.95,
+        "presence_penalty": 1.5
+      },
+      "nome": "Qwen 3.5 2B",
+      "grupo": "conversa",
+      "placaGB": 3,
+      "recursos": [
+        "vê imagens"
+      ],
+      "resumo": "Para placas de 3 a 4,5 GB ou só o processador com 8 GB de RAM: nos testes teve a nota do 4B na metade do tempo.",
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF",
+      "bytes": 1949063104,
+      "arquivos": [
+        {
+          "arquivo": "Qwen3.5-2B-Q4_K_M.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf",
+          "bytes": 1280835840,
+          "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223"
+        },
+        {
+          "arquivo": "qwen3.5-2b-visao.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 668227264,
+          "sha256": "7035e9cb8d7c6a9681d07eef9a364783e86ea4cd73faab2eabb4f43a101830c7",
+          "visao": true
+        }
+      ]
+    },
+    {
+      "id": "qwen3.5:0.8b",
+      "parametros": {
+        "temperature": 1,
+        "top_k": 20,
+        "top_p": 0.95,
+        "presence_penalty": 1.5
+      },
+      "nome": "Qwen 3.5 0.8B",
+      "grupo": "conversa",
+      "placaGB": 0,
+      "recursos": [
+        "vê imagens"
+      ],
+      "resumo": "O menor: roda em qualquer computador, só com o processador. Qualidade baixa — para PCs muito fracos.",
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF",
+      "bytes": 737504352,
+      "arquivos": [
+        {
+          "arquivo": "Qwen3.5-0.8B-Q4_K_M.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
+          "bytes": 532517120,
+          "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"
+        },
+        {
+          "arquivo": "qwen3.5-0.8b-visao.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 204987232,
+          "sha256": "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453",
+          "visao": true
+        }
+      ]
+    },
+    {
+      "id": "gemma4:e4b-it-qat",
+      "parametros": {
+        "temperature": 1,
+        "top_k": 64,
+        "top_p": 0.95
+      },
+      "nome": "Gemma 4 E4B",
+      "grupo": "conversa",
+      "placaGB": 6,
+      "recursos": [
+        "vê imagens"
+      ],
+      "resumo": "O pequeno do Google: rápido (162 tokens/s) e bom com imagens, para placas de 6 a 8 GB.",
+      "fonte": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf",
+      "bytes": 6146493536,
+      "arquivos": [
+        {
+          "arquivo": "gemma-4-E4B_q4_0-it.gguf",
+          "url": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B_q4_0-it.gguf",
+          "bytes": 5154941280,
+          "sha256": "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"
+        },
+        {
+          "arquivo": "gemma4-e4b-it-qat-visao.gguf",
+          "url": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B-it-mmproj.gguf",
+          "bytes": 991552256,
+          "sha256": "7498a37cb619e55f2fcf87eb931f56e99389ed6d432e4c5c66110694c0d65578",
+          "visao": true
+        }
+      ]
+    },
+    {
+      "id": "gemma4:26b-a4b-it-qat",
+      "parametros": {
+        "temperature": 1,
+        "top_k": 64,
+        "top_p": 0.95
+      },
+      "nome": "Gemma 4 26B",
+      "grupo": "conversa",
+      "placaGB": 15,
+      "recursos": [
+        "vê imagens"
+      ],
+      "resumo": "Para placas de 16 GB: escreve mais rápido e com mais fluidez, com nota quase igual à do 9B; acertou 11 de 15 peças 3D.",
+      "fonte": "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf",
+      "bytes": 15634191744,
+      "arquivos": [
+        {
+          "arquivo": "gemma-4-26B_q4_0-it.gguf",
+          "url": "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/resolve/main/gemma-4-26B_q4_0-it.gguf",
+          "bytes": 14439363584,
+          "sha256": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d"
+        },
+        {
+          "arquivo": "gemma4-26b-a4b-it-qat-visao.gguf",
+          "url": "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/resolve/main/gemma-4-26B-it-mmproj.gguf",
+          "bytes": 1194828160,
+          "sha256": "a359953a076b877db30c31dbbb4c6d93b4a6e017ee5db5784247e4d4c0dd4f3b",
+          "visao": true
+        }
+      ]
+    },
+    {
+      "id": "gpt-oss:20b",
+      "parametros": {
+        "temperature": 1
+      },
+      "nome": "gpt-oss 20B",
+      "grupo": "conversa",
+      "placaGB": 14,
+      "recursos": [
+        "pensa antes de responder"
+      ],
+      "resumo": "O mais rápido para placas de 16 GB (176 tokens/s), mas erra mais fatos que o 9B nos testes. Não vê imagens.",
+      "fonte": "https://huggingface.co/ggml-org/gpt-oss-20b-GGUF",
+      "bytes": 12109566624,
+      "arquivos": [
+        {
+          "arquivo": "gpt-oss-20b-MXFP4.gguf",
+          "url": "https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/main/gpt-oss-20b-MXFP4.gguf",
+          "bytes": 12109566624,
+          "sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901"
+        }
+      ]
+    },
+    {
+      "id": "qwen3.8:27b",
+      "parametros": {
+        "temperature": 1,
+        "top_k": 20,
+        "top_p": 0.95,
+        "presence_penalty": 1.5
+      },
+      "nome": "Qwen3.8 27B",
+      "grupo": "especialista",
+      "placaGB": 15,
+      "recursos": [
+        "vê imagens",
+        "pensa antes de responder"
+      ],
+      "resumo": "O especialista de peças 3D: acertou 14 de 15 peças nos testes (o 9B, 5). Lento para conversar (~46 tokens/s); o AuGPT usa só nas peças.",
+      "fonte": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF",
+      "bytes": 14074000992,
+      "arquivos": [
+        {
+          "arquivo": "Qwen3.8-27B-UD-Q3_K_XL.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/main/Qwen3.8-27B-UD-Q3_K_XL.gguf",
+          "bytes": 13146393504,
+          "sha256": "7b20f0679da6f5c6ec7971e241630f44fe1e123e5c99bfea90c433268b355723"
+        },
+        {
+          "arquivo": "qwen3.8-27b-visao.gguf",
+          "url": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 927607488,
+          "sha256": "cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e",
+          "visao": true
+        }
+      ]
+    },
+    {
+      "id": "embeddinggemma:300m",
+      "parametros": {},
+      "nome": "EmbeddingGemma",
+      "grupo": "apoio",
+      "placaGB": 0,
+      "recursos": [],
+      "resumo": "Escolhe os trechos das páginas lidas: o trecho certo em 29 de 31 perguntas nos testes (o Nomic, 19). Obrigatório para pesquisar bem.",
+      "fonte": "https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF",
+      "bytes": 333590944,
+      "arquivos": [
+        {
+          "arquivo": "embeddinggemma-300M-Q8_0.gguf",
+          "url": "https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/main/embeddinggemma-300M-Q8_0.gguf",
+          "bytes": 333590944,
+          "sha256": "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63"
+        }
+      ]
+    },
+    {
+      "id": "nomic-embed-text",
+      "parametros": {},
+      "nome": "Nomic Embed Text",
+      "grupo": "apoio",
+      "placaGB": 0,
+      "recursos": [],
+      "resumo": "A memória entre conversas e a busca nos seus arquivos.",
+      "fonte": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF",
+      "bytes": 274290560,
+      "arquivos": [
+        {
+          "arquivo": "nomic-embed-text-v1.5.f16.gguf",
+          "url": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.f16.gguf",
+          "bytes": 274290560,
+          "sha256": "f7af6f66802f4df86eda10fe9bbcfc75c39562bed48ef6ace719a251cf1c2fdb"
+        }
+      ]
+    }
+  ]
+}

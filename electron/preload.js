@@ -187,6 +187,7 @@ contextBridge.exposeInMainWorld('augpt', {
     verificar: () => ipcRenderer.invoke('boasVindas:verificar'),
     instalarOllama: () => ipcRenderer.invoke('boasVindas:instalarOllama'),
     ligarOllama: () => ipcRenderer.invoke('boasVindas:ligarOllama'),
+    escolherPastaModelos: () => ipcRenderer.invoke('boasVindas:escolherPastaModelos'),
     concluir: (dados) => ipcRenderer.invoke('boasVindas:concluir', dados),
   },
   hardware: {

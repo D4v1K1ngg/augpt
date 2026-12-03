@@ -16,8 +16,9 @@ const DEFAULTS = {
   embedPaginas: 'embeddinggemma:300m',
   // o motor dos modelos (03/12, src/llm/llamacpp.js): 'llamacpp' roda tudo pelo llama-server, sem o Ollama no ar (os
   // modelos que o Ollama já baixou são lidos da pasta dele); 'ollama' é o caminho de antes
-  motor: 'ollama',
+  motor: 'llamacpp',
   pastaModelosOllama: '', // vazio: OLLAMA_MODELS ou ~/.ollama/models
+  pastaModelos: '', // os modelos que o AuGPT baixa (03/12); vazio: ao lado da pasta do Ollama, ou na do AuGPT
   llamaServer: '', // vazio: o do componente (Ajustes → Componentes); só muda pelo processo principal
   // reranker (Ajustes → Componentes, src/reranker.js): liga sozinho ao instalar; quantos dos primeiros trechos ele reordena
   reranker: false,

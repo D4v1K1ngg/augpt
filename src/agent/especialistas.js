@@ -30,7 +30,7 @@ const TAREFAS = [
     id: 'peca3d',
     nome: 'Peças para impressão 3D',
     descricao: 'Criar e ajustar peças em OpenSCAD (STL/3MF) — escolha um modelo com visão, que confere a peça pela foto.',
-    padroes: ['huggingface.co/mradermacher/Qwen3.8-27B-GGUF:Q3_K_M', 'gemma4:26b-a4b-it-qat'],
+    padroes: ['qwen3.8:27b', 'huggingface.co/mradermacher/Qwen3.8-27B-GGUF:Q3_K_M', 'gemma4:26b-a4b-it-qat'],
     reconhece: ({ objetivo, imagens, conversa }) => !imagens.length && (peca3d.pedePeca3d(objetivo) || Boolean(peca3d.ajusteDaPeca(objetivo, conversa))),
   },
 ];

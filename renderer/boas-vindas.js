@@ -115,9 +115,22 @@ function pintar() {
     })
   );
 
-  // 2. Ollama
-  const ollamaOk = e.ollama.online;
-  lista.append(
+  // 2. motor próprio (03/12): a pasta dos modelos no lugar do Ollama — o llama.cpp vem junto com o primeiro modelo
+  const motor = e.motor;
+  const ollamaOk = Boolean(motor) || e.ollama.online;
+  if (motor) {
+    lista.append(
+      etapa({
+        titulo: t('Onde guardar os modelos'),
+        situacao: motor.livreGB != null && motor.livreGB < 10 ? 'aviso' : 'ok',
+        texto: motor.doOllama
+          ? t('Os {n} modelos que o Ollama já baixou são usados direto daqui, sem baixar de novo e sem o Ollama ligado.', { n: motor.doOllama })
+          : t('Os modelos rodam pelo llama.cpp, dentro do AuGPT — não precisa instalar mais nada.'),
+        corpo: [h('p', { class: 'bv-pasta' }, h('code', {}, motor.pasta), motor.livreGB != null ? h('small', {}, ` · ${t('{gb} livres', { gb: gb(motor.livreGB) })}`) : null)],
+        acoes: [h('button', { class: 'btn-secundario', disabled: bv.ocupado, onclick: escolherPasta }, t('Escolher outra pasta'))],
+      })
+    );
+  } else lista.append(
     etapa({
       titulo: t('Ollama (o programa que roda a IA)'),
       situacao: ollamaOk ? 'ok' : 'falta',
@@ -215,10 +228,11 @@ function pintar() {
   // sem modelo a mais): o passo diz que está pronto e o Tev1 vira a alternativa dos Ajustes
   // menos: só o 0.8B (66%; na placa ou na CPU — src/agent/tev1-da-placa.js)
   const vramMax = Math.max(0, ...((e.computador?.gpus || []).map((g) => Number(g.vramGB) || 0)));
-  const tev1s = vramMax >= 14 ? [{ nome: 'tev1', gb: 4.5 }, { nome: 'tev1:0.8b', gb: 0.8 }] : [{ nome: 'tev1:0.8b', gb: 0.8 }];
+  // com o motor próprio o Tev1 ainda vem só do Ollama (03/12): o passo some
+  const tev1s = motor ? [] : vramMax >= 14 ? [{ nome: 'tev1', gb: 4.5 }, { nome: 'tev1:0.8b', gb: 0.8 }] : [{ nome: 'tev1:0.8b', gb: 0.8 }];
   const tev1Falta = tev1s.filter((m) => !temModelo(m.nome));
   const tev1Algum = temModelo('tev1') || temModelo('tev1:0.8b');
-  opcionais.append(
+  if (!motor) opcionais.append(
     etapa({
       titulo: t('Escolha das fontes da pesquisa'),
       situacao: 'ok',
@@ -270,7 +284,7 @@ function pintar() {
 
   const pronto = ollamaOk && temModelo(escolhido.nome) && temModelo(rec.embedding.nome);
   $('bvIr3').disabled = !pronto || bv.ocupado;
-  $('bvFalta').textContent = pronto ? '' : t('Falta o essencial: o Ollama ligado e os dois modelos. Dá para pular e preparar depois em Ajustes.');
+  $('bvFalta').textContent = pronto ? '' : motor ? t('Falta o essencial: os dois modelos. Dá para pular e preparar depois em Ajustes.') : t('Falta o essencial: o Ollama ligado e os dois modelos. Dá para pular e preparar depois em Ajustes.');
 }
 
 async function verificar() {
@@ -312,6 +326,11 @@ const ligarOllama = () =>
     pintar();
     const r = await api.boasVindas.ligarOllama();
     bv.progressoOllama = r.ok ? null : { texto: r.error || t('O Ollama não respondeu.'), porcento: 0 };
+  });
+
+const escolherPasta = () =>
+  ocupar(async () => {
+    await api.boasVindas.escolherPastaModelos();
   });
 
 const baixarModelos = (nomes) =>

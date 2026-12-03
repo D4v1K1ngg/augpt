@@ -161,16 +161,50 @@ module.exports = [
     },
   },
   {
-    nome: 'motor: o programa que ele roda (llamaServer) e a pasta dos modelos do Ollama nunca vêm da página (config:set); o padrão segue o Ollama até as réguas',
+    nome: 'motor: o programa que ele roda (llamaServer) e a pasta dos modelos do Ollama nunca vêm da página (config:set); o padrão é o llama.cpp (as réguas deram 8,9 nos dois)',
     tipo: 'unidade',
     executar() {
       const main = fs.readFileSync(path.join(__dirname, '../../electron/main.js'), 'utf8');
       const { DEFAULTS } = require('../../src/config');
       return [
         /delete seguro\.llamaServer;/.test(main) && /delete seguro\.pastaModelosOllama;/.test(main) || 'filtro do config:set',
-        DEFAULTS.motor === 'ollama' || `padrão ${DEFAULTS.motor}`,
+        DEFAULTS.motor === 'llamacpp' || `padrão ${DEFAULTS.motor}`,
         /aplicarMotor\(\); \/\/ o motor próprio/.test(main) || 'liga ao abrir',
       ];
+    },
+  },
+  {
+    nome: 'motor: catálogo de modelos — tudo com SHA-256 e tamanho, os nomes que a recomendação sugere existem; baixado = arquivos completos; SHA errado descarta',
+    tipo: 'unidade',
+    async executar() {
+      const cat = require('../../src/llm/baixar-modelos');
+      const lista = cat.catalogo();
+      const fonte = fs.readFileSync(path.join(__dirname, '../../src/verificador-de-hardware.js'), 'utf8');
+      const sugeridos = [...fonte.matchAll(/nome: '([a-z0-9.-]+(?::[a-z0-9.-]+)?)', rotulo/g)].map((x) => x[1]);
+      const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'augpt-gguf-'));
+      const nomic = lista.find((m) => m.id === 'nomic-embed-text');
+      const arq = path.join(cat.pastaDoModelo(pasta, nomic.id), nomic.arquivos[0].arquivo);
+      try {
+        const antes = cat.baixados(pasta).length;
+        fs.mkdirSync(path.dirname(arq), { recursive: true });
+        fs.writeFileSync(arq, 'curto'); // pela metade
+        const pelaMetade = cat.baixados(pasta).length;
+        fs.truncateSync(arq, nomic.arquivos[0].bytes);
+        const pronto = cat.baixados(pasta);
+        fs.rmSync(arq);
+        const corpo = { ok: true, headers: { get: () => '3' }, body: (async function* () { yield Buffer.from('abc'); })() };
+        const erro = await cat.baixar(nomic.id, pasta, { buscar: async () => corpo }).then(() => '', (e) => e.message);
+        return [
+          lista.every((m) => m.arquivos.length && m.arquivos.every((a) => /^[0-9a-f]{64}$/.test(a.sha256) && a.bytes > 0 && a.url.startsWith('https://huggingface.co/'))) || 'sha/tamanho/url',
+          sugeridos.length >= 8 && sugeridos.every((n) => lista.some((m) => m.id === n)) || `faltam: ${sugeridos.filter((n) => !lista.some((m) => m.id === n))}`,
+          antes === 0 && pelaMetade === 0 || 'pela metade não conta',
+          pronto.length === 1 && pronto[0].nome === 'nomic-embed-text' && pronto[0].arquivo === arq && pronto[0].mmproj === '' || JSON.stringify(pronto),
+          /SHA-256/.test(erro) && !fs.existsSync(arq) && !fs.existsSync(`${arq}.parcial`) || `sha: ${erro}`,
+          cat.remover(nomic.id, pasta) && !fs.existsSync(path.dirname(arq)) || 'remover',
+        ];
+      } finally {
+        fs.rmSync(pasta, { recursive: true, force: true });
+      }
     },
   },
 ];
