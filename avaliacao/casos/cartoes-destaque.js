@@ -79,6 +79,10 @@ module.exports = [
         /<span class="fonte-site">meublog<\/span>/.test(html) || 'blog hospedado: o nome do blog',
         !/<hr \/>/.test(html) && /^<p>Texto\.<\/p>/.test(html) || 'sem a linha e sem a citação no texto',
         !/Fonte<\/th>/.test(tabela) && /<th>Descrição<\/th>/.test(tabela) || tabela,
+        // 05/12: o "*Fonte: [(1)](url), [(2)](url)*" do gpt-oss no fim de cada tópico sumia só a citação e sobrava "Fonte:, ,"
+        md.render('Texto do tópico.\n*Fonte: [(1)](https://a.com/x), [(10)](https://b.com/y)*') === '<p>Texto do tópico.</p>' || 'linha "Fonte:" vazia ficou',
+        md.render('Licença MIT (Fonte: [(4)](https://a.com/x)).') === '<p>Licença MIT.</p>' || 'rótulo entre parênteses ficou',
+        md.render('Roda na CPU [(1)](https://a.com/x), [(2)](https://b.com/y). Fim.') === '<p>Roda na CPU. Fim.</p>' || 'vírgula entre citações ficou',
       ];
     },
   },

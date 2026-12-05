@@ -46,7 +46,14 @@
     });
   }
 
+  // 05/12: o gpt-oss fecha cada tópico com "*Fonte: [(1)](url), [(2)](url)*"; sem as citações no texto sobrava
+  // "Fonte:, ," vazio. A fila de citações sai inteira, com o rótulo "Fonte:" (e o itálico/parêntese em volta) junto.
+  const CITAS = String.raw`\[\(\d{1,3}\)\]\((?:https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)(?:[\s,;]*(?:e\s+)?\[\(\d{1,3}\)\]\((?:https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\))*`;
+  const FONTE_VAZIA = new RegExp(String.raw`[\s]*([*_(]*)\s*\b(?:Fontes?|Sources?)\s*:\s*${CITAS}\s*[.;]?\s*\1?[*_)]*`, 'gi');
+  const FILA_DE_CITAS = new RegExp(String.raw`\s*${CITAS}`, 'g');
+
   function inline(t) {
+    if (!citacoesNoTexto()) t = t.replace(FONTE_VAZIA, '').replace(FILA_DE_CITAS, '');
     return t
       .replace(/`([^`\n]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
@@ -294,7 +301,8 @@
       fecharCitacao();
 
       if (!linha.trim()) continue;
-      saida.push(`<p>${inline(linha)}</p>`);
+      const html = inline(linha);
+      if (html.trim()) saida.push(`<p>${html}</p>`); // linha só de "Fonte: (1), (2)" some inteira
     }
     fecharLista();
     fecharCitacao();

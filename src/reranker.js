@@ -110,7 +110,8 @@ class Reranker {
 
   async _ligar(placa = true) {
     const porta = await portaLivre();
-    const args = ['-m', this.modelo, '--rerank', '--host', '127.0.0.1', '--port', String(porta), '-c', '8192', '-b', '8192', '-ub', '8192', '--parallel', '1', '-ngl', placa ? '99' : '0'];
+    // lote 4096: em 8192 derrubava o gpt-oss de 220 para 80 tok/s (ver argumentosDoMotor em src/llm/llamacpp.js)
+    const args = ['-m', this.modelo, '--rerank', '--host', '127.0.0.1', '--port', String(porta), '-c', '8192', '-b', '4096', '-ub', '4096', '--parallel', '1', '-ngl', placa ? '99' : '0'];
     const p = this.iniciarProcesso(this.exe, args, { cwd: this.bin, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     let saida = '';
     p.stderr?.on('data', (d) => (saida = (saida + d).slice(-2000)));

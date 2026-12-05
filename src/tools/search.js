@@ -619,7 +619,10 @@ const semAcento = (t) => String(t || '').toLowerCase().normalize('NFD').replace(
 function pertinente(consulta) {
   const q = semAcento(consulta).replace(/\bsite:\S+/g, ' ');
   const comNumero = [...new Set((q.match(/[a-z]*\d[a-z\d]*/g) || []).map((t) => t.replace(/[^a-z\d]/g, '')).filter((t) => t.length >= 3 && /[a-z]/.test(t) || /^\d{4,}$/.test(t)))]
-    .filter((t) => !/^(19|20)\d\d$/.test(t)); // ano não é nome de modelo
+    .filter((t) => !/^(19|20)\d\d$/.test(t)) // ano não é nome de modelo
+    // quantidade também não (05/12: "used car good value in the 30-36k range" exigia "36k" em todo resultado e jogou
+    // fora os 43, entre eles o r/cars certo); "g20", "em6l", "rtx5080" e "4090" seguem valendo
+    .filter((t) => !/^\d+(k|mil|gb|tb|mb|ml|l|w|kw|hz|khz|ghz|mm|cm|m|km|kg|g|mah|v|fps|p|x|h|min|s|anos?|reais)$/.test(t));
   // 14/11: "site:reddit.com what makes an IEM good…" no Bing trouxe make.com e beautymakes.com.br — com "site:", só o
   // próprio site é da consulta (vale também para consulta sem nome com número)
   const sites = [...String(consulta).matchAll(/\bsite:([a-z0-9.-]+)/gi)].map((m) => m[1].toLowerCase().replace(/^www\./, ''));
@@ -695,7 +698,7 @@ async function buscar(consulta, opcoes = {}) {
 }
 
 module.exports = {
-  buscar, normalizar, CADEIA, searxng, saudeDaBusca, registrarSaude, duckduckgoHtml, duckduckgoLite, marginalia, wikipedia, jina, ollamaWeb, buscadoresPausados, limparPausas,
+  buscar, pertinente, normalizar, CADEIA, searxng, saudeDaBusca, registrarSaude, duckduckgoHtml, duckduckgoLite, marginalia, wikipedia, jina, ollamaWeb, buscadoresPausados, limparPausas,
   ordenarPorQualidade, qualidadeDoDominio, tipoDaPagina, subconsultas, buscarVarias, estaBloqueado,
   definirPersonalizados,
   estatisticasDeDominios: () => {

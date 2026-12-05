@@ -92,10 +92,10 @@ async function investigar({ pergunta, conversa = [], minutos = 10, tamanho = 'no
 
   emit('iteracao', { n: 1, de: 1 });
   const ent = nucleo.conferirEntendimento(
-    nucleo.lerEntendimento((await chamar([{ role: 'user', content: nucleo.pedidoDeEntendimento({ pergunta, conversa, hoje }) }], { json: true, numPredict: 300 })).content, pergunta),
+    nucleo.lerEntendimento((await chamar([{ role: 'user', content: nucleo.pedidoDeEntendimento({ pergunta, conversa, hoje }) }], { tarefa: 'entendimento', json: true, numPredict: 300 })).content, pergunta),
     { pergunta, conversa }
   );
-  const plano = lerPlano((await chamar([{ role: 'user', content: pedidoDePlano({ pergunta: ent.pergunta, conversa, minutos }) }], { json: true, numPredict: 900 })).content, ent.pergunta);
+  const plano = lerPlano((await chamar([{ role: 'user', content: pedidoDePlano({ pergunta: ent.pergunta, conversa, minutos }) }], { tarefa: 'plano', json: true, numPredict: 900 })).content, ent.pergunta);
   const fila = plano.subtemas.length ? plano.subtemas : [{ titulo: 'Visão geral', pergunta: ent.pergunta }];
   const titulo = plano.titulo || ent.pergunta;
   emit('investigacao-plano', { titulo, subtemas: fila.map((s) => s.titulo), minutos });
@@ -163,7 +163,7 @@ async function investigar({ pergunta, conversa = [], minutos = 10, tamanho = 'no
     if (!fila.length && pediuLacunas < 2 && limite - agora() - reserva > mediaAgora * 0.9 && !signal?.aborted) {
       pediuLacunas += 1;
       const notas = secoes.map((s) => `${s.titulo}: ${s.texto.replace(/\[\d+\]/g, '').slice(0, 500)}`).join('\n');
-      const novas = lerPlano((await chamar([{ role: 'user', content: pedidoDeLacunas({ pergunta: ent.pergunta, feitas: secoes.map((s) => s.titulo), notas }) }], { json: true, numPredict: 600 })).content, ent.pergunta).subtemas;
+      const novas = lerPlano((await chamar([{ role: 'user', content: pedidoDeLacunas({ pergunta: ent.pergunta, feitas: secoes.map((s) => s.titulo), notas }) }], { tarefa: 'lacunas', json: true, numPredict: 600 })).content, ent.pergunta).subtemas;
       fila.push(...novas.filter((s) => !feitas.has(s.titulo.toLowerCase())).slice(0, 3));
       if (novas.length) emit('investigacao-plano', { titulo, subtemas: [...secoes.map((s) => s.titulo), ...fila.map((s) => s.titulo)], minutos, lacunas: true });
     }

@@ -860,7 +860,7 @@ async function pesquisar({ pergunta, modo = 'normal', deps, hoje, produto = fals
     if (!vistas.length) return `Nenhuma imagem para "${consulta}".`;
     const r = await chamar(
       [{ role: 'user', content: `Estas ${vistas.length} imagens vieram da busca de imagens por "${consulta}" (títulos: ${vistas.map((v) => v.titulo).join(' | ').slice(0, 400)}). Pergunta: ${oQue || pergunta}\nDescreva em português o que as imagens mostram sobre isso. Diga se alguma não parece ser do item buscado. Não invente o que não dá para ver.`, images: vistas.map((v) => v.base64) }],
-      { numPredict: 600 }
+      { tarefa: 'verImagens', numPredict: 600 }
     );
     const texto = String(r.content || '').trim();
     if (!texto) return 'Não consegui descrever as imagens.';
@@ -1038,7 +1038,7 @@ async function pesquisar({ pergunta, modo = 'normal', deps, hoje, produto = fals
         .map((n, i) => `${i + 1}. ${n}\n${achados[i].map((r) => `   - ${String(r.titulo || '').slice(0, 100)}: ${String(r.resumo || '').replace(/\s+/g, ' ').slice(0, 160)}`).join('\n') || '   (a busca não trouxe nada)'}`)
         .join('\n');
       try {
-        const r = await chamar([{ role: 'user', content: `Pedido: ${pergunta}\n\nCandidatos citados nas fontes, cada um com o que uma busca pelo nome mostra:\n${lista}\n\nPara cada candidato, diga que produto ele é e se é do TIPO de produto que o pedido quer (ex. do formato: num pedido de fone intra-auricular, um headset ou um fone de cabeça não serve; num pedido de air fryer, um forno elétrico não serve; num pedido de mouse, um mousepad não serve). Se a busca não mostra o que é, "serve": true. Responda só com um JSON: {"candidatos": [{"n": 1, "tipo": "...", "serve": true}]}` }], { json: true, numPredict: 60 + 40 * novos.length, signal });
+        const r = await chamar([{ role: 'user', content: `Pedido: ${pergunta}\n\nCandidatos citados nas fontes, cada um com o que uma busca pelo nome mostra:\n${lista}\n\nPara cada candidato, diga que produto ele é e se é do TIPO de produto que o pedido quer (ex. do formato: num pedido de fone intra-auricular, um headset ou um fone de cabeça não serve; num pedido de air fryer, um forno elétrico não serve; num pedido de mouse, um mousepad não serve). Se a busca não mostra o que é, "serve": true. Responda só com um JSON: {"candidatos": [{"n": 1, "tipo": "...", "serve": true}]}` }], { tarefa: 'categoria', json: true, numPredict: 60 + 40 * novos.length, signal });
         const bruto = String(r?.content || '');
         for (const c of safeJson(bruto.slice(bruto.indexOf('{')))?.candidatos || []) {
           const nome = novos[Number(c?.n) - 1];
@@ -1059,7 +1059,7 @@ async function pesquisar({ pergunta, modo = 'normal', deps, hoje, produto = fals
   const buscarCriterios = async () => {
     if (!produto || !recomendacao || deps.criteriosAntes === false || typeof chamar !== 'function' || typeof buscarNaComunidade !== 'function' || signal?.aborted) return;
     try {
-      const r1 = await chamar([{ role: 'user', content: `Pedido: ${pergunta}\n\nAntes de escolher produtos, é preciso saber o que torna um produto BOM PARA ESTE USO. Escreva 2 buscas curtas para achar isso onde quem usa conversa — uma em inglês, uma em português —, sem nome de marca nem de modelo. Use o uso que o PEDIDO diz; se ele não diz, o uso mais comum desse tipo de produto — nunca invente um uso. Exemplos só do formato: para "melhor fone para jogar CS competitivo": "what makes an IEM good for competitive FPS" e "o que importa num fone para jogos de tiro"; para "qual air fryer comprar": "what to look for when buying an air fryer" e "o que avaliar antes de comprar uma air fryer". Em "busca_produtos", uma busca em inglês, sem marca nem modelo, para achar QUAIS produtos quem usa recomenda para este uso, com o nome que os entusiastas dão à categoria (ex. do formato: "best IEM for competitive FPS"; "best air fryer for a family of four"). Responda só com um JSON: {"buscas": ["...", "..."], "busca_produtos": "..."}` }], { json: true, numPredict: 160, signal });
+      const r1 = await chamar([{ role: 'user', content: `Pedido: ${pergunta}\n\nAntes de escolher produtos, é preciso saber o que torna um produto BOM PARA ESTE USO. Escreva 2 buscas curtas para achar isso onde quem usa conversa — uma em inglês, uma em português —, sem nome de marca nem de modelo. Use o uso que o PEDIDO diz; se ele não diz, o uso mais comum desse tipo de produto — nunca invente um uso. Exemplos só do formato: para "melhor fone para jogar CS competitivo": "what makes an IEM good for competitive FPS" e "o que importa num fone para jogos de tiro"; para "qual air fryer comprar": "what to look for when buying an air fryer" e "o que avaliar antes de comprar uma air fryer". Em "busca_produtos", uma busca em inglês, sem marca nem modelo, para achar QUAIS produtos quem usa recomenda para este uso, com o nome que os entusiastas dão à categoria (ex. do formato: "best IEM for competitive FPS"; "best air fryer for a family of four"). Responda só com um JSON: {"buscas": ["...", "..."], "busca_produtos": "..."}` }], { tarefa: 'criterios', json: true, numPredict: 160, signal });
       const bruto1 = String(r1?.content || '');
       const j1 = safeJson(bruto1.slice(bruto1.indexOf('{'))) || {};
       const buscas = (j1.buscas || []).map((b) => String(b || '').trim().slice(0, 120)).filter((b) => b.length >= 8).slice(0, 2);
@@ -1108,7 +1108,7 @@ async function pesquisar({ pergunta, modo = 'normal', deps, hoje, produto = fals
       if (process.env.DEPURAR_MATERIAL) console.error(`[critérios] novas ${novas.map((f) => f.url).join(' ')} · lidas ${lidasAqui.length} · fontes ${antes}→${fontes.length}`);
       if (!lidasAqui.length || signal?.aborted) return;
       const material = lidasAqui.map((f) => `[${f.n}] ${f.titulo || dominio(f.url)}\n${f.trechos.join('\n…\n').slice(0, 3000)}`).join('\n\n');
-      const r2 = await chamar([{ role: 'user', content: `Pedido: ${pergunta}\n\nO que quem usa diz:\n${material}\n\nListe de 3 a 5 critérios que decidem se um produto é bom PARA ESTE USO, segundo este material: cada um com o porquê e, se o material disser, o que evitar (sem nome de produto nos critérios). Em "sinais_de_evitar", as expressões curtas que, na descrição de um produto, mostram o que ESTE material manda evitar PARA ESTE USO (só o que ele diz; se não diz, lista vazia — ex. do formato: num pedido de fone para jogos de tiro em que o material condena grave exagerado, "bass boost"). Em "recomendados", até 4 produtos (marca e modelo) que quem usa recomenda neste material para este uso. Responda só com um JSON: {"criterios": [{"nome": "...", "porque": "...", "evitar": "...", "fontes": [n]}], "sinais_de_evitar": ["..."], "recomendados": ["..."]}` }], { json: true, numPredict: 650, signal });
+      const r2 = await chamar([{ role: 'user', content: `Pedido: ${pergunta}\n\nO que quem usa diz:\n${material}\n\nListe de 3 a 5 critérios que decidem se um produto é bom PARA ESTE USO, segundo este material: cada um com o porquê e, se o material disser, o que evitar (sem nome de produto nos critérios). Em "sinais_de_evitar", as expressões curtas que, na descrição de um produto, mostram o que ESTE material manda evitar PARA ESTE USO (só o que ele diz; se não diz, lista vazia — ex. do formato: num pedido de fone para jogos de tiro em que o material condena grave exagerado, "bass boost"). Em "recomendados", até 4 produtos (marca e modelo) que quem usa recomenda neste material para este uso. Responda só com um JSON: {"criterios": [{"nome": "...", "porque": "...", "evitar": "...", "fontes": [n]}], "sinais_de_evitar": ["..."], "recomendados": ["..."]}` }], { tarefa: 'criterios', json: true, numPredict: 650, signal });
       const bruto2 = String(r2?.content || '');
       if (process.env.DEPURAR_MATERIAL) console.error(`[critérios] bruto2 ${bruto2.slice(0, 300)}`);
       const validas = new Set(lidasAqui.map((f) => f.n));
@@ -1216,7 +1216,7 @@ async function pesquisar({ pergunta, modo = 'normal', deps, hoje, produto = fals
       .join('\n');
     let faltam = [];
     try {
-      const r = await chamar([{ role: 'user', content: `Pergunta: ${pergunta}\n\nPartes que a resposta precisa trazer:\n${partes.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n\nMaterial lido até agora:\n${material.slice(0, 4500)}\n\nQuais partes AINDA NÃO têm nenhuma informação nesse material? Responda só com um JSON: {"faltam": [números das partes]}. Se todas têm algo, {"faltam": []}.` }], { json: true, numPredict: 60 });
+      const r = await chamar([{ role: 'user', content: `Pergunta: ${pergunta}\n\nPartes que a resposta precisa trazer:\n${partes.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n\nMaterial lido até agora:\n${material.slice(0, 4500)}\n\nQuais partes AINDA NÃO têm nenhuma informação nesse material? Responda só com um JSON: {"faltam": [números das partes]}. Se todas têm algo, {"faltam": []}.` }], { tarefa: 'partes', json: true, numPredict: 60 });
       const j = safeJson(String(r?.content || '').slice(String(r?.content || '').indexOf('{')));
       faltam = (Array.isArray(j?.faltam) ? j.faltam : []).map((n) => partes[Number(n) - 1]).filter(Boolean).slice(0, 2);
     } catch {
@@ -1248,7 +1248,7 @@ async function pesquisar({ pergunta, modo = 'normal', deps, hoje, produto = fals
     // o começo da conversa fica IGUAL em toda rodada: o Ollama reaproveita o que já leu (17/10, RX 580:
     // com "rodada N de 6" nas instruções, cada rodada relia o histórico inteiro — 6.337 tokens, 87 s)
     const ultima = rodada === total ? [{ role: 'user', content: 'Esta é a última rodada: se já tem o suficiente, chame pronto.' }] : [];
-    const r = await chamar([{ role: 'system', content: sistemaDoPesquisador({ hoje, rodada, total, produto: comComunidade, modo, youtube: comYoutube, verImagens: comImagens, atual }) }, ...historico, ...ultima], { tools: ferramentas });
+    const r = await chamar([{ role: 'system', content: sistemaDoPesquisador({ hoje, rodada, total, produto: comComunidade, modo, youtube: comYoutube, verImagens: comImagens, atual }) }, ...historico, ...ultima], { tarefa: 'pesquisador', tools: ferramentas });
     const chamadas = (r.chamadas || []).map((c) => ({ nome: c.function?.name, args: typeof c.function?.arguments === 'string' ? safeJson(c.function.arguments) : c.function?.arguments || {} }));
     if (r.content?.trim()) {
       emit('raciocinio', { n: rodada, pensamento: r.content.trim().slice(0, 400) });
@@ -1440,21 +1440,38 @@ function semFontesForaDoAssuntoSemGarantia(pergunta, ordenados, temGarantidas = 
  * pergunta; o escritor recebe os pontos no topo e um trecho mais curto do texto (para citar e conferir). Falhou → o
  * texto fica como estava.
  */
+/*
+ * Em paralelo (05/12, Davi: "sim, paralelo"): eram uma página por vez — 15,9 s por pesquisa em média (66 pesquisas). O
+ * llama-server atende 4 pedidos juntos; medido com o gpt-oss, 5 páginas: 56 s em série, 21 s em paralelo, os mesmos
+ * 10 pontos por página. No Ollama os pedidos só entram na fila. A ordem das fontes não muda.
+ */
+const NOTAS_JUNTAS = 4;
 async function anotarPaginas(pergunta, usadas, { chamar, signal } = {}) {
   if (typeof chamar !== 'function') return usadas;
-  const anotadas = [];
-  for (const f of usadas) {
-    if (signal?.aborted) { anotadas.push(f); continue; }
-    const pedido = `Pergunta: ${pergunta}\n\nTexto da página "${f.titulo || dominio(f.url)}":\n${String(f.conteudo || '').slice(0, 3500)}\n\nListe cada ponto DESTA página que ajuda a responder a pergunta: cada dica, passo, configuração, número ou alerta distinto vira um ponto curto e concreto, com o nome exato do que fazer ou do dado. Até 10 pontos; nada que não responda à pergunta (menu, propaganda, outro assunto). Responda só com um JSON: {"pontos": ["...", "..."]}`;
-    try {
-      const r = await chamar([{ role: 'user', content: pedido }], { json: true, numPredict: 500, signal });
-      const bruto = String(r?.content || '');
-      const pontos = (safeJson(bruto.slice(bruto.indexOf('{')))?.pontos || [])
-        .map((p) => String(p || '').replace(/\s+/g, ' ').trim().slice(0, 220)).filter((p) => p.length >= 6).slice(0, 10);
-      anotadas.push(pontos.length ? { ...f, pontos, conteudo: `Pontos desta página:\n${pontos.map((p) => `- ${p}`).join('\n')}\n\nTrecho da página:\n${String(f.conteudo || '').slice(0, 1500)}` } : f);
-    } catch { anotadas.push(f); }
-  }
+  const anotadas = new Array(usadas.length);
+  let proxima = 0;
+  const trabalhar = async () => {
+    while (proxima < usadas.length) {
+      const i = proxima++;
+      anotadas[i] = await anotarUma(pergunta, usadas[i], { chamar, signal });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(NOTAS_JUNTAS, usadas.length) }, trabalhar));
   return anotadas;
+}
+
+async function anotarUma(pergunta, f, { chamar, signal }) {
+  if (signal?.aborted) return f;
+  const pedido = `Pergunta: ${pergunta}\n\nTexto da página "${f.titulo || dominio(f.url)}":\n${String(f.conteudo || '').slice(0, 3500)}\n\nListe cada ponto DESTA página que ajuda a responder a pergunta: cada dica, passo, configuração, número ou alerta distinto vira um ponto curto e concreto, com o nome exato do que fazer ou do dado. Até 10 pontos; nada que não responda à pergunta (menu, propaganda, outro assunto). Responda só com um JSON: {"pontos": ["...", "..."]}`;
+  try {
+    const r = await chamar([{ role: 'user', content: pedido }], { tarefa: 'notas', json: true, numPredict: 500, signal });
+    const bruto = String(r?.content || '');
+    const pontos = (safeJson(bruto.slice(bruto.indexOf('{')))?.pontos || [])
+      .map((p) => String(p || '').replace(/\s+/g, ' ').trim().slice(0, 220)).filter((p) => p.length >= 6).slice(0, 10);
+    return pontos.length ? { ...f, pontos, conteudo: `Pontos desta página:\n${pontos.map((p) => `- ${p}`).join('\n')}\n\nTrecho da página:\n${String(f.conteudo || '').slice(0, 1500)}` } : f;
+  } catch {
+    return f;
+  }
 }
 
 /**
@@ -1738,7 +1755,7 @@ async function cruzarFontes(pergunta, usadas, { chamar, signal, noticia = false 
   const lista = comPontos.map((f) => f.pontos.map((p) => `[${f.n}] ${p}`).join('\n')).join('\n');
   const pedido = `Pergunta: ${pergunta}\n\nPontos tirados de cada fonte ([n] = número da fonte):\n${lista.slice(0, 9000)}\n\nJunte os pontos que dizem a MESMA coisa num grupo só, com todas as fontes que o trazem. Se fontes dizem coisas INCOMPATÍVEIS sobre o mesmo assunto (números diferentes, uma recomenda e outra desaconselha), registre em "divergencias". Responda só com um JSON: {"grupos": [{"ponto": "...", "fontes": [1, 3]}], "divergencias": [{"sobre": "...", "versoes": [{"diz": "...", "fontes": [2]}]}]}`;
   try {
-    const r = await chamar([{ role: 'user', content: pedido }], { json: true, numPredict: 900, signal });
+    const r = await chamar([{ role: 'user', content: pedido }], { tarefa: 'cruzamento', json: true, numPredict: 900, signal });
     const bruto = String(r?.content || '');
     const j = safeJson(bruto.slice(bruto.indexOf('{'))) || {};
     const porN = new Map(comPontos.map((f) => [f.n, dominio(f.url)]));
@@ -1786,7 +1803,7 @@ async function pautaDaEscrita(pergunta, usadas, { chamar, signal } = {}) {
     'Responda só com um JSON: {"pontos": [{"ponto": "...", "fontes": [1, 3]}]}',
   ].join('\n');
   try {
-    const r = await chamar([{ role: 'user', content: pedido }], { json: true, numPredict: 700, signal });
+    const r = await chamar([{ role: 'user', content: pedido }], { tarefa: 'pauta', json: true, numPredict: 700, signal });
     const bruto = String(r?.content || '');
     const j = safeJson(bruto.slice(bruto.indexOf('{')));
     const validos = new Set(usadas.map((f) => f.n));
@@ -2412,7 +2429,7 @@ RESPOSTA:
 ${String(resposta).slice(0, 7000)}
 
 Responda só com JSON: {"afirmacoes": [{"trecho": "…", "problema": "contradiz"${metodo ? ', "sem_fonte" ou "metodo"' : ' ou "sem_fonte"'}, "troca": "…", "n": número}]} — ou {"afirmacoes": []}.`;
-  const r = await chamar([{ role: 'user', content: prompt }], { json: true, numPredict: 1000 }).catch(() => null);
+  const r = await chamar([{ role: 'user', content: prompt }], { tarefa: 'conferencia', json: true, numPredict: 1000 }).catch(() => null);
   let lista = [];
   try {
     const t = String(r?.content || '');
@@ -2660,18 +2677,36 @@ async function criarImagem({ pergunta, conversa, imagens, vista, ent, deps }) {
  */
 function medirDeps(deps) {
   const somas = deps.tempos.somas;
+  // 05/12 (Davi: "separe"): o "modelo" somava tudo junto — 39 s por pesquisa sem saber de quem. Cada chamada diz a
+  // tarefa (opção `tarefa` do chamar); o tempo de cada uma vai em tempos.modeloPorTarefa. "outros" = sem etiqueta.
+  const porTarefa = (deps.tempos.modeloPorTarefa ||= {});
   // as propriedades da função vão junto (o embed das páginas leva o peso das palavras e o reranker)
-  const medir = (nome, fn) => (typeof fn === 'function'
+  const medir = (nome, fn, tarefa) => (typeof fn === 'function'
     ? Object.assign(async (...a) => {
       const t = Date.now();
       try {
         return await fn(...a);
       } finally {
-        somas[nome] = (somas[nome] || 0) + (Date.now() - t);
+        const ms = Date.now() - t;
+        if (nome) somas[nome] = (somas[nome] || 0) + ms;
+        const qual = tarefa || (nome === 'modelo' && (a[1]?.tarefa || 'outros'));
+        if (qual) porTarefa[qual] = (porTarefa[qual] || 0) + ms;
       }
     }, fn)
     : fn);
-  return { ...deps, medido: true, chamar: medir('modelo', deps.chamar), escrever: medir('escrita', deps.escrever), embed: medir('embeddings', deps.embed), buscar: medir('buscas', deps.buscar), buscarNaComunidade: medir('buscas', deps.buscarNaComunidade), lerPagina: medir('paginas', deps.lerPagina) };
+  return {
+    ...deps,
+    medido: true,
+    chamar: medir('modelo', deps.chamar),
+    // o tipo de cada fonte chama o modelo por fora do chamar (uma vez por fonte) e não entrava em soma nenhuma
+    julgarFonte: medir(null, deps.julgarFonte, 'tipoDeFonte'),
+    decidir: medir(null, deps.decidir, 'decisor'),
+    escrever: medir('escrita', deps.escrever),
+    embed: medir('embeddings', deps.embed),
+    buscar: medir('buscas', deps.buscar),
+    buscarNaComunidade: medir('buscas', deps.buscarNaComunidade),
+    lerPagina: medir('paginas', deps.lerPagina),
+  };
 }
 
 async function responder({ pergunta, conversa = [], modo = 'automatico', tamanho = 'normal', deps, hoje = new Date().toLocaleDateString('pt-BR'), imagens = [] }) {
@@ -2692,7 +2727,7 @@ async function responder({ pergunta, conversa = [], modo = 'automatico', tamanho
     imagens = imagens.map((i) => ({ ...i, base64: undefined }));
   } else if (imagens.length) {
     emit('ferramenta', { nome: 'ver_imagem', argumentos: { arquivos: imagens.map((i) => i.nome).join(', ') }, risco: 'leitura' });
-    vista = String((await chamar([{ role: 'user', content: pedidoDeVisao({ pergunta, imagens }), images: imagens.map((i) => i.base64) }], { numPredict: 900 })).content || '').trim();
+    vista = String((await chamar([{ role: 'user', content: pedidoDeVisao({ pergunta, imagens }), images: imagens.map((i) => i.base64) }], { tarefa: 'visao', numPredict: 900 })).content || '').trim();
     emit('imagem-vista', { texto: vista });
   }
   // peça para impressão 3D (27/11, ./peca-3d.js): o código reconhece o pedido (ou o ajuste da peça que acabou de sair)
@@ -2712,7 +2747,7 @@ async function responder({ pergunta, conversa = [], modo = 'automatico', tamanho
   const conversaObvia = !imagens.length && conversaPeloCodigo(pergunta);
   // o modelo de decisão (16/11), em paralelo com o entendimento
   const decisaoPrometida = !conversaObvia && !imagens.length ? decisaoDoDecisor(pergunta, { decidir: deps.decidir, modelo: deps.decisorDoNucleo, signal: deps.signal }) : null;
-  const ent = conferirEntendimento(lerEntendimento(conversaObvia ? '{"precisa_buscar": false, "conversa": true}' : (await chamar([{ role: 'user', content: pedidoDeEntendimento({ pergunta: perguntaComImagem, conversa, hoje }) }], { json: true, numPredict: 300 })).content, pergunta, { comImagem: imagens.length > 0 }), { pergunta: perguntaComImagem, conversa });
+  const ent = conferirEntendimento(lerEntendimento(conversaObvia ? '{"precisa_buscar": false, "conversa": true}' : (await chamar([{ role: 'user', content: pedidoDeEntendimento({ pergunta: perguntaComImagem, conversa, hoje }) }], { tarefa: 'entendimento', json: true, numPredict: 300 })).content, pergunta, { comImagem: imagens.length > 0 }), { pergunta: perguntaComImagem, conversa });
   if (decisaoPrometida) {
     const { ent: decidido, mudou } = comDecisao(ent, await decisaoPrometida);
     if (mudou.length) {
@@ -2999,4 +3034,4 @@ async function responder({ pergunta, conversa = [], modo = 'automatico', tamanho
   return { vista, texto, fontes: lista, entendimento: ent, buscou: fontes.length > 0, produto: ent.produto, avaliado, assuntos: ent.assuntos || [], modo: modoUsado, anosSemFonte: conferido.faltam, fatosSemFonte: conferido.fatosSemFonte || [], reescrita: conferido.reescrita || null, afirmacoes: conferido.afirmacoes || null };
 }
 
-module.exports = { REGRA_DE_TIPO, perfilDaPergunta, classeDaFonte, PESOS_DO_PERFIL, avaliaUmProduto, formatoDoVeredito, listasSoParaComprar, blocoDeFontes, mesmoModelo, pareceModelo, blocoDeFontes, buscaPeloLink, LEITURAS_DO_APP, separarCartoes, questionarioNaResposta, PEDE_QUIZ, PEDE_QUESTIONARIO, INSTRUCAO_DE_QUESTIONARIO, pedeRecomendacao, comAjustesDeImagem, citadosNaComunidade, blocoDaComunidade, comunidadePrimeiro, consultaCurta, comDecisao, decisaoDoDecisor, PERGUNTAS_DO_DECISOR, modelosCitados, conferirCamposDoProduto, semOpcoesContraOsCriterios, blocoDosCriterios, cruzarFontes, pautaDaEscrita, anotarPaginas, usaComoFerramenta, PISTA_DO_USUARIO, acaoValida, opcoesPedidas, avisoDeCautela, questaoDeProva: (t) => QUESTAO_DE_PROVA(String(t || "")), contradicoesComAsFontes, corrigirAfirmacoes, pedeATela, soCumprimento, soSobreAImagem, tamanhoNaMedida, comCredibilidade, listaParaOModelo, pedeVisual, comoVisual, conferirFatos, precisaReescrever, assuntoConcreto, regrasDoModo, conferirEntendimento, semImagens, blocoDeFontes, temPistaDeProduto, conferirResposta, listaDeBuscas, MODOS, podeFicarSemBusca, pedeImagem, lerPrompt, lerRevisao, pedidoDeVisao, responder, pesquisar, materialDaEscrita, semFontesForaDoAssunto, padraoDoProduto, conferirAnos, pedidoDeEntendimento, lerEntendimento, sistemaDoPesquisador, sistemaDoEscritor, FERRAMENTAS, FERRAMENTAS_DO_YOUTUBE, RODADAS };
+module.exports = { medirDeps, REGRA_DE_TIPO, perfilDaPergunta, classeDaFonte, PESOS_DO_PERFIL, avaliaUmProduto, formatoDoVeredito, listasSoParaComprar, blocoDeFontes, mesmoModelo, pareceModelo, blocoDeFontes, buscaPeloLink, LEITURAS_DO_APP, separarCartoes, questionarioNaResposta, PEDE_QUIZ, PEDE_QUESTIONARIO, INSTRUCAO_DE_QUESTIONARIO, pedeRecomendacao, comAjustesDeImagem, citadosNaComunidade, blocoDaComunidade, comunidadePrimeiro, consultaCurta, comDecisao, decisaoDoDecisor, PERGUNTAS_DO_DECISOR, modelosCitados, conferirCamposDoProduto, semOpcoesContraOsCriterios, blocoDosCriterios, cruzarFontes, pautaDaEscrita, anotarPaginas, usaComoFerramenta, PISTA_DO_USUARIO, acaoValida, opcoesPedidas, avisoDeCautela, questaoDeProva: (t) => QUESTAO_DE_PROVA(String(t || "")), contradicoesComAsFontes, corrigirAfirmacoes, pedeATela, soCumprimento, soSobreAImagem, tamanhoNaMedida, comCredibilidade, listaParaOModelo, pedeVisual, comoVisual, conferirFatos, precisaReescrever, assuntoConcreto, regrasDoModo, conferirEntendimento, semImagens, blocoDeFontes, temPistaDeProduto, conferirResposta, listaDeBuscas, MODOS, podeFicarSemBusca, pedeImagem, lerPrompt, lerRevisao, pedidoDeVisao, responder, pesquisar, materialDaEscrita, semFontesForaDoAssunto, padraoDoProduto, conferirAnos, pedidoDeEntendimento, lerEntendimento, sistemaDoPesquisador, sistemaDoEscritor, FERRAMENTAS, FERRAMENTAS_DO_YOUTUBE, RODADAS };

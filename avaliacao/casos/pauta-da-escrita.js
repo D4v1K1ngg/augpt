@@ -56,6 +56,26 @@ module.exports = [
   },
 ];
 module.exports.push({
+  nome: 'notas por página em paralelo (05/12): no máximo 4 de uma vez, e a ordem das fontes fica',
+  tipo: 'unidade',
+  async executar() {
+    let agora = 0; let pico = 0;
+    const chamar = async (msgs) => {
+      pico = Math.max(pico, ++agora);
+      const n = Number(/Página (\d+)/.exec(msgs[0].content)[1]);
+      await new Promise((r) => setTimeout(r, (10 - n) * 5)); // as primeiras terminam por último
+      agora--;
+      return { content: `{"pontos":["ponto da página ${n}"]}` };
+    };
+    const fontes = Array.from({ length: 9 }, (_, i) => ({ n: i, titulo: `Página ${i}`, conteudo: 'texto' }));
+    const r = await nucleo.anotarPaginas('?', fontes, { chamar });
+    return [
+      pico === 4 || `pico de ${pico} chamadas juntas`,
+      r.every((f, i) => f.n === i && f.pontos[0] === `ponto da página ${i}`) || 'ordem trocada',
+    ];
+  },
+});
+module.exports.push({
   nome: 'pauta da escrita (27/11, régua com o gpt-oss: gabarito 68% → 75%): liga sozinha quando quem escreve é o gpt-oss; "pautaDaEscrita": false desliga; nos outros modelos, só com true',
   tipo: 'unidade',
   executar() {

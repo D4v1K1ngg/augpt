@@ -191,8 +191,10 @@ async function liberarPlaca(host) {
 /** Os argumentos do llama-server para um modelo do motor (o resto vem de `m.argumentos`, os do usuário). */
 function argumentosDoMotor(m, ctx) {
   if (!ehGerenciado(m)) return [];
-  // embeddings: o pedaço inteiro num lote só (o llama-server recusa entrada maior que o lote físico)
-  if (m.embedding) return ['--embedding', '-c', '8192', '-b', '8192', '-ub', '8192', ...(m.naCpu ? ['-ngl', '0'] : ['--fit', 'on', '--fit-target', '256'])];
+  // embeddings: o pedaço inteiro num lote só (o llama-server recusa entrada maior que o lote físico). Lote 4096, não
+  // 8192 (05/12): com os dois embeddings e o reranker em 8192 ligados antes, o gpt-oss caía de 220 para 80 tok/s; em
+  // 4096 fica em 220 e os embeddings no mesmo tempo. Os textos vão até 4000 caracteres (memória), então cabe.
+  if (m.embedding) return ['--embedding', '-c', '8192', '-b', '4096', '-ub', '4096', ...(m.naCpu ? ['-ngl', '0'] : ['--fit', 'on', '--fit-target', '256'])];
   const lugar = m.naCpu ? ['-ngl', '0'] : ['--fit', 'on', '--fit-target', '256', ...(m.mmproj ? ['--no-mmproj-offload'] : [])];
   return [...lugar, '-c', String(ctx), '--jinja'];
 }
@@ -222,13 +224,17 @@ async function _ligar(m, host, ctx = 0) {
   const fim = Date.now() + LIGAR_MS;
   while (Date.now() < fim) {
     await pausa(500);
-    if (p.exitCode !== null) break;
+    // 05/12 (Davi: "o augpt não está funcionando"): derrubado por outro modelo (parar), no Windows o processo morto fica
+    // com exitCode null e signalCode "SIGTERM" — a espera não via e seguia 4 min; a pergunta esperava na fila dela
+    if (p.exitCode != null || p.signalCode != null || p.killed) break;
     const ok = await buscar(`${url}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok).catch(() => false);
     if (ok) {
       s.url = url;
       return s;
     }
   }
+  // só o parar() mata o processo antes daqui (o outro modelo tomou a placa); o que caiu sozinho segue com o erro dele
+  if (p.killed) throw new Error(`o llama-server de ${m.nome} foi desligado para outro modelo usar a placa`);
   p.kill();
   servidores.delete(m.nome);
   const ultima = s.saida.trim().split('\n').filter((l) => / E |error|erro/i.test(l)).pop() || s.saida.trim().split('\n').pop() || 'sem resposta';
@@ -368,6 +374,11 @@ async function responderComoOllama(m, caminho, corpo = {}, { signal, host } = {}
     return json({ model: m.nome, embeddings: lista });
   }
   if (!caminho.startsWith('/api/chat')) return json({ error: `${caminho} não existe para modelo do llama.cpp` }, 404);
+  // num_gpu 0 = na CPU (05/12): a voz em paralelo pede assim (electron/main.js, vozParalela) para não tirar o modelo
+  // principal da placa. O motor ignorava: o qwen3.5:4b da voz ligava na placa e derrubava o gpt-oss no meio da conversa
+  if (Number(corpo.options?.num_gpu) === 0 && ehGerenciado(m) && !m.naCpu && !m.embedding) {
+    m = doLlamaCpp(`${m.nome}-cpu`) || criarVariante(`${m.nome}-cpu`, m.nome, { num_gpu: 0 }); // eslint-disable-line no-param-reassign
+  }
   let s;
   try {
     s = await ligar(m, host, Number(corpo.options?.num_ctx) || 0);

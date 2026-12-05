@@ -110,7 +110,7 @@ module.exports = [
           versao.online === true && /llama\.cpp/.test(versao.version) || JSON.stringify(versao),
           ['qwen3.5:9b', 'nomic-embed-text', 'tev1-cpu'].every((n) => lista.includes(n)) && !lista.includes('embeddinggemma:300m') || lista.join(),
           /--fit on --fit-target 256 --no-mmproj-offload -c 16384 --jinja/.test(args('bb')) && /--mmproj/.test(args('bb')) || args('bb'),
-          /--embedding -c 8192 -b 8192 -ub 8192/.test(args('gg')) || args('gg'),
+          /--embedding -c 8192 -b 4096 -ub 4096/.test(args('gg')) || args('gg'),
           // o contexto: o maior entre o do modelo (2050 no Tev1) e o que o pedido pede
           / -ngl 0 /.test(` ${args('dd')} `) && Number(/-c (\d+)/.exec(args('dd'))?.[1]) >= 2050 || args('dd'),
           vetores.map((v) => v[0]).join() === '0,1,2' || `a ordem dos vetores: ${JSON.stringify(vetores)}`,
@@ -204,6 +204,61 @@ module.exports = [
         ];
       } finally {
         fs.rmSync(pasta, { recursive: true, force: true });
+      }
+    },
+  },
+  {
+    nome: 'motor: modelo derrubado por outro enquanto liga desiste na hora (antes: 4 min de espera, e a pergunta na fila); num_gpu 0 (a voz em paralelo) liga uma cópia na CPU e não derruba o modelo da placa (05/12, o AuGPT parado em "Escrevendo a resposta")',
+    tipo: 'unidade',
+    async executar() {
+      const dir = pastaDoOllama();
+      const exe = path.join(dir, 'llama-server.exe');
+      fs.writeFileSync(exe, '');
+      const iniciados = [];
+      let saudavel = false; // o primeiro servidor nunca fica pronto: está ligando quando o segundo chega
+      llamacpp._paraTestes({
+        iniciar: (x, args) => {
+          const p = new EventEmitter();
+          // como o ChildProcess do Windows: morto pelo kill(), exitCode continua null
+          Object.assign(p, { stderr: new EventEmitter(), exitCode: null, signalCode: null, killed: false, kill: () => { p.killed = true; p.signalCode = 'SIGTERM'; } });
+          iniciados.push({ args, p });
+          return p;
+        },
+        fetch: async (url) => {
+          if (url.endsWith('/health')) return { ok: saudavel };
+          if (url.endsWith('/api/ps')) return new Response(JSON.stringify({ models: [] }));
+          return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 });
+        },
+      });
+      llamacpp.definirMotor({ ativo: true, exe, importados: modelosDoOllama(dir).filter((m) => m.compativel), numCtx: 16384 });
+      const m = (n) => llamacpp.doLlamaCpp(n);
+      const pedir = (n, opcoes = {}) => llamacpp.responderComoOllama(m(n), '/api/chat', { model: n, messages: [{ role: 'user', content: 'oi' }], options: opcoes }, {});
+      try {
+        const t = Date.now();
+        const primeiro = pedir('qwen3.5:9b');
+        await new Promise((r) => setTimeout(r, 50));
+        saudavel = true;
+        // outro modelo da placa chega: o primeiro é derrubado e tem de desistir já, com o motivo
+        const tev1Placa = llamacpp.criarVariante('tev1-placa', 'tev1-cpu', { num_gpu: 99 });
+        const [r1] = await Promise.all([primeiro, pedir(tev1Placa.nome)]);
+        const erro1 = r1.status === 503 ? (await r1.json()).error : `status ${r1.status}`;
+        const ms = Date.now() - t;
+        // a voz: num_gpu 0 — a cópia na CPU, e o modelo da placa continua ligado
+        await pedir('qwen3.5:9b');
+        const voz = await pedir('tev1-placa', { num_gpu: 0 });
+        const ligados = llamacpp.ligados().map((x) => x.name);
+        const argsVoz = iniciados.at(-1).args.join(' ');
+        return [
+          /desligado para outro modelo/.test(erro1) || erro1,
+          ms < 3000 || `demorou ${ms} ms para desistir`,
+          voz.status === 200 || `voz ${voz.status}`,
+          / -ngl 0 /.test(` ${argsVoz} `) || argsVoz,
+          ligados.includes('qwen3.5:9b') && ligados.includes('tev1-placa-cpu') || ligados.join(),
+        ];
+      } finally {
+        llamacpp.pararTodos();
+        llamacpp.definirMotor({ ativo: false });
+        fs.rmSync(dir, { recursive: true, force: true });
       }
     },
   },

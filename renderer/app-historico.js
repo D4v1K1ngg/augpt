@@ -857,11 +857,14 @@ function linhasDeTempo(t = {}) {
   const NOMES = { entendimento: 'entender', pesquisa: 'pesquisar', material: 'material', escrita: 'escrever', conferencia: 'conferir', modelo: 'modelo', buscas: 'buscas', paginas: 'páginas', embeddings: 'embeddings' };
   const lista = (o) => Object.entries(o || {}).filter(([, ms]) => ms > 0).map(([k, ms]) => `${NOMES[k] || k} ${seg(ms)}`).join(' · ');
   const buscadores = Object.entries(t.buscadores || {}).map(([nome, b]) => `${nome} ${b.vezes}× (média ${seg(b.ms / Math.max(1, b.vezes))})`).join(' · ');
+  const porTarefa = Object.fromEntries(Object.entries(t.modeloPorTarefa || {}).sort((a, b) => b[1] - a[1]));
   const juntou = Object.entries(t.combinacoes || {}).filter(([k]) => k.includes('+')).map(([k, n]) => `${k} ${n}×`).join(' · ');
   return [
     t.primeiraPalavraMs && `1ª palavra:  ${seg(t.primeiraPalavraMs)}`,
     lista(t.etapas) && `Etapas:      ${lista(t.etapas)}`,
     lista(t.somas) && `Somas:       ${lista(t.somas)} (em paralelo)`,
+    // 05/12: de quem é o tempo do modelo, da tarefa mais cara para a mais barata
+    lista(porTarefa) && `Modelo:      ${lista(porTarefa)}`,
     buscadores && `Buscadores:  ${buscadores}${juntou ? ` · juntou: ${juntou}` : ''}`,
     Object.keys(t.falhas || {}).length && `Falharam:    ${Object.entries(t.falhas).map(([nome, f]) => `${nome} ${f.vezes}× (${f.motivo})`).join(' · ')}`,
     // 30/10: os sites que mais demoraram para abrir (média acima de 3 s), e os que não abriram

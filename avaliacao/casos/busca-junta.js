@@ -70,6 +70,9 @@ module.exports = [
         misto.provedor === 'searxng+ollama' && misto.resultados.length === 3 && !misto.resultados.some((x) => /teleperformance/.test(x.url)) || `misto: ${misto.provedor} ${misto.resultados.map((x) => x.url)}`,
         quaseTodos.provedor === 'searxng' && quaseTodos.resultados.length === 6 || `a maioria do modelo: tudo fica (${quaseTodos.provedor} ${quaseTodos.resultados.length})`,
         semModelo.provedor === 'searxng' || `sem modelo: ${semModelo.provedor}`,
+        // quantidade não é modelo (05/12: "30-36k range" jogou fora os 43 resultados; "850W", "32gb" e "30ml" idem)
+        ['used car good value in the 30-36k range', 'fonte 850W review', 'Xsky 32gb review', 'óleo 30ml'].every((q) => search.pertinente(q)({ url: 'https://x.com/', titulo: 'outro assunto' })) || 'quantidade virou filtro',
+        !search.pertinente('Simgot EM6L review')({ url: 'https://x.com/', titulo: 'outro assunto' }) && !search.pertinente('RTX 4090 consumo')({ url: 'https://x.com/', titulo: 'outro' }) || 'modelo deixou de filtrar',
       ];
     },
   },
