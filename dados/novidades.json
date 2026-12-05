@@ -1,5 +1,33 @@
 [
   {
+    "versao": "0.48.0",
+    "data": "2026-12-05",
+    "pt": {
+      "titulo": "Motor próprio sem o Ollama, peças para impressão 3D e o tema Âmbar",
+      "itens": [
+        "**Motor próprio:** os modelos agora rodam pelo llama.cpp, sem precisar do Ollama ligado em segundo plano. Os modelos que você já baixou pelo Ollama são reaproveitados sem baixar de novo, e o Ollama continua disponível em Ajustes → Modelos → Motor.",
+        "**Catálogo de modelos:** o \"Baixar\" traz os modelos do Hugging Face, cada arquivo conferido antes de usar, com as notas dos testes do AuGPT. A tela de boas-vindas ficou mais limpa, com a escolha da pasta onde guardar os modelos.",
+        "**Peças para impressão 3D:** peça \"cria uma peça 3D de…\" e o AuGPT desenha a peça, confere de cima e de baixo e entrega o STL, o 3MF e o código. No chat, a peça aparece num visualizador 3D: gire, meça, e clique com o botão direito numa face para editar só ela ou fazer um furo ali.",
+        "**Tema Âmbar:** em Ajustes → Aparência, um tema claro com cartões brancos arredondados e destaques em laranja, nas versões Dia e Noite.",
+        "**Ajustes organizados:** as abas em três grupos (Você, Inteligência, Sistema), tudo de modelos na aba Modelos e uma busca que procura em todos os ajustes de uma vez.",
+        "**Mais rápido:** o gpt-oss 20B gera quase 3 vezes mais rápido com os componentes da pesquisa ligados, e as anotações das páginas lidas saem em paralelo (de 56 s para 21 s nos testes).",
+        "**Correções:** o AuGPT não trava mais quando dois modelos disputam a placa de vídeo; a busca não descarta resultados bons por causa de valores como \"30-36k\" ou \"850W\"; e não aparecem mais linhas \"Fonte:\" vazias no meio da resposta."
+      ]
+    },
+    "en": {
+      "titulo": "Built-in engine without Ollama, 3D printing parts and the Amber theme",
+      "itens": [
+        "**Built-in engine:** models now run on llama.cpp, with no need for Ollama running in the background. Models you already downloaded with Ollama are reused without downloading again, and Ollama is still available in Settings → Models → Engine.",
+        "**Model catalog:** \"Download\" gets models from Hugging Face, each file checked before use, with AuGPT test scores. The welcome screen is cleaner, with the choice of the folder where models are kept.",
+        "**3D printing parts:** ask \"create a 3D part of…\" and AuGPT designs it, checks it from above and below and delivers the STL, the 3MF and the code. In the chat, the part shows in a 3D viewer: rotate, measure, and right-click a face to edit just that face or drill a hole there.",
+        "**Amber theme:** in Settings → Appearance, a light theme with rounded white cards and orange highlights, in Day and Night.",
+        "**Organized settings:** tabs in three groups (You, Intelligence, System), everything about models in the Models tab, and a search that looks through all settings at once.",
+        "**Faster:** gpt-oss 20B generates almost 3 times faster with the research components on, and the notes on the pages read are taken in parallel (from 56 s to 21 s in the tests).",
+        "**Fixes:** AuGPT no longer hangs when two models compete for the graphics card; search no longer drops good results because of values like \"30-36k\" or \"850W\"; and empty \"Source:\" lines no longer appear in the middle of the answer."
+      ]
+    }
+  },
+  {
     "versao": "0.47.0",
     "data": "2026-11-27",
     "pt": {

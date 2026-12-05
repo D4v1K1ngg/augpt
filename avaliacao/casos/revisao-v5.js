@@ -442,7 +442,9 @@ module.exports = [
         `<html><head><title>${titulo}</title></head><body><article><h1>${titulo}</h1>${linhas.map((l) => `<p>${l}</p>`).join('')}<p>Texto adicional de contexto para o extrator aceitar o bloco como conteúdo de verdade nesta página.</p></article></body></html>`;
       const srv = await buscaFalsa([
         { contem: 'historico de preco', paginas: [html('RTX 5080 Preço em Brasil — Histórico', [
-          'Atualizado pela última vez em 7 de out. de 2026',
+          // a data acompanha o dia de hoje (05/12: o "7 de out. de 2026" fixo virou página velha em dezembro — o
+          // "preço atual" só vale do mês passado pra cá — e o caso quebrou sem nada mudar no código)
+          `Atualizado pela última vez em 1 de ${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][new Date().getMonth()]}. de ${new Date().getFullYear()}`,
           'Histórico de preços da RTX 5080 em Brasil: mínimo atual R$10,800, mínimo em 12 meses R$8,000, mediana em 12 meses R$11,000.',
         ])] },
         { contem: 'rtx 5080', paginas: [html('Notícia sobre a RTX 5080', ['A RTX 5080 chegou às lojas brasileiras e tem desempenho excelente em 4K, segundo os testes de várias publicações.'])] },
