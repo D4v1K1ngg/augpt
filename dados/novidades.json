@@ -1,5 +1,31 @@
 [
   {
+    "versao": "0.49.0",
+    "data": "2026-12-07",
+    "pt": {
+      "titulo": "Modelos mais rápidos, o raciocínio ao vivo e respostas mais naturais",
+      "itens": [
+        "**Aceleração por modelo:** em Ajustes → Modelos, cada modelo instalado tem a chave \"Acelerar\" (MTP, MTP com drafter ou n-gramas), ligada por padrão nos modelos testados. O catálogo já baixa os Qwen 3.5 com MTP e o drafter junto dos Gemma 4. Modelos grandes usam muito menos memória RAM.",
+        "**O raciocínio do modelo ao vivo:** enquanto o modelo pensa, aparece o \"Pensando…\" com o raciocínio dele; quando a resposta começa, vira \"Pensou por X s\", e dá para abrir de novo. O cartão \"Atividade do agente\" só aparece quando o agente precisa de você.",
+        "**Respostas mais naturais:** o modelo organiza a resposta do jeito dele, sem formato fixo, inclusive em produtos e na conversa. \"Detalhada\", \"técnica\" e \"curta\" continuam como preferência.",
+        "**Preços nas lojas:** o cartão com as ofertas continua, e o modelo comenta por baixo (a faixa de preço, as lojas, as ofertas suspeitas), sem pesquisar na web.",
+        "**Menos peso na CPU:** a voz (Kokoro) e o modelo da voz só ficam carregados com o Jarvis ligado, e a narração no chat sai do padrão.",
+        "**Correções:** \"baixa esse vídeo <link>\" volta a baixar o vídeo; com o motor próprio, a tela inicial não pede mais para deixar o Ollama aberto; e a lista de modelos não mostra mais o mesmo modelo duas vezes."
+      ]
+    },
+    "en": {
+      "titulo": "Faster models, live reasoning and more natural answers",
+      "itens": [
+        "**Per-model acceleration:** in Settings → Models, each installed model has an \"Accelerate\" switch (MTP, MTP with drafter or n-grams), on by default for the tested models. The catalog downloads Qwen 3.5 with MTP and the drafter together with Gemma 4. Large models use much less RAM.",
+        "**Live model reasoning:** while the model thinks, \"Thinking…\" shows its reasoning; when the answer starts, it becomes \"Thought for X s\", and you can open it again. The \"Agent activity\" card only shows when the agent needs you.",
+        "**More natural answers:** the model organizes the answer its own way, without a fixed format, including for products and conversation. \"Detailed\", \"technical\" and \"short\" remain as preferences.",
+        "**Store prices:** the offers card stays, and the model comments below it (price range, stores, suspicious offers), without searching the web.",
+        "**Less CPU load:** the voice (Kokoro) and the voice model only stay loaded with Jarvis on, and chat narration is off by default.",
+        "**Fixes:** \"download this video <link>\" downloads the video again; with the built-in engine, the home screen no longer asks to keep Ollama open; and the model list no longer shows the same model twice."
+      ]
+    }
+  },
+  {
     "versao": "0.48.0",
     "data": "2026-12-05",
     "pt": {
