@@ -574,9 +574,17 @@ const CADEIA = [
  * "sem resultados" não pausam (não custam tempo). O SearXNG é local: pausa curta.
  */
 const pausados = new Map(); // nome → até quando fica de fora
-const PAUSA_MS = { searxng: 30_000, padrao: 5 * 60_000, limite: 10 * 60_000 };
+const PAUSA_MS = { searxng: 30_000, padrao: 5 * 60_000, limite: 10 * 60_000, semConexao: 30 * 60_000 };
+// 07/12 (Davi: "melhorias na pesquisa"): o duckduckgo.com inteiro não conecta nesta rede — cada um dos dois esperava os
+// 10 s da conexão, 20 s por pergunta de produto. Sem conexão é a rede, não a hora: os dois saem juntos, por 30 min
+const MESMO_SITE = { duckduckgo: ['duckduckgo-lite'], 'duckduckgo-lite': ['duckduckgo'] };
+const SEM_CONEXAO = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|CONNECT_TIMEOUT/i;
 function pausar(nome, erro) {
   if (/sem chave/.test(erro)) return;
+  if (nome !== 'searxng' && SEM_CONEXAO.test(erro)) {
+    for (const n of [nome, ...(MESMO_SITE[nome] || [])]) pausados.set(n, Date.now() + PAUSA_MS.semConexao);
+    return;
+  }
   const ms = nome === 'searxng' ? PAUSA_MS.searxng : /\b429\b|limite/.test(erro) ? PAUSA_MS.limite : PAUSA_MS.padrao;
   pausados.set(nome, Date.now() + ms);
 }
@@ -584,6 +592,21 @@ const pausado = (nome) => (pausados.get(nome) || 0) > Date.now();
 /** Para a tela e os testes: quem está de fora agora, e até quando. */
 const buscadoresPausados = () => Object.fromEntries([...pausados].filter(([, ate]) => ate > Date.now()));
 const limparPausas = () => pausados.clear();
+
+// 07/12 (Davi: "hoje eu so uso o searchNG"): Ajustes → Pesquisa → "Só o SearXNG" deixa a cadeia inteira de fora
+let soSearxng = false;
+const definirSoSearxng = (sim) => { soSearxng = Boolean(sim); };
+/** Ao abrir o app: o DuckDuckGo responde em 3 s? Sem conexão, sai da cadeia já (30 min) em vez de a 1ª pergunta esperar. */
+async function testarDuckDuckGo(ms = 3000) {
+  if (soSearxng || pausado('duckduckgo')) return null;
+  try {
+    await fetch('https://html.duckduckgo.com/html/', { method: 'HEAD', signal: AbortSignal.timeout(ms) });
+    return true; // qualquer resposta (até 403) é conexão
+  } catch {
+    pausar('duckduckgo', 'fetch failed');
+    return false;
+  }
+}
 
 /**
  * Percorre a cadeia até obter resultados suficientes.
@@ -653,6 +676,7 @@ async function buscar(consulta, opcoes = {}) {
   const tempos = {}; // quanto cada buscador levou (o registro da execução mostra)
   for (const provedor of CADEIA) {
     if (opcoes.pular?.includes(provedor.nome)) continue;
+    if (soSearxng && provedor.nome !== 'searxng') continue;
     if (pausado(provedor.nome)) {
       falhas.push(`${provedor.nome}: pulado (falhou há pouco)`);
       continue;
@@ -698,7 +722,7 @@ async function buscar(consulta, opcoes = {}) {
 }
 
 module.exports = {
-  buscar, pertinente, normalizar, CADEIA, searxng, saudeDaBusca, registrarSaude, duckduckgoHtml, duckduckgoLite, marginalia, wikipedia, jina, ollamaWeb, buscadoresPausados, limparPausas,
+  buscar, pertinente, normalizar, CADEIA, searxng, saudeDaBusca, registrarSaude, duckduckgoHtml, duckduckgoLite, marginalia, wikipedia, jina, ollamaWeb, buscadoresPausados, limparPausas, definirSoSearxng, testarDuckDuckGo,
   ordenarPorQualidade, qualidadeDoDominio, tipoDaPagina, subconsultas, buscarVarias, estaBloqueado,
   definirPersonalizados,
   estatisticasDeDominios: () => {

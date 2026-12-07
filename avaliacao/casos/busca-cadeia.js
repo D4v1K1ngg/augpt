@@ -55,7 +55,8 @@ module.exports = [
         const depois = chamados.slice(antes);
         r.push((depois.join() === 'searxng,ollama,jina,wikipedia' && x.falhas.some((f) => /duckduckgo: pulado/.test(f))) || `segunda busca chamou: ${depois} | ${JSON.stringify(x.falhas)}`);
         const p = search.buscadoresPausados();
-        r.push((p.duckduckgo && p.marginalia && !p.jina && p.marginalia - p.duckduckgo > 60_000) || `pausas: ${JSON.stringify(p)}`);
+        // 07/12: sem conexão pausa os dois DuckDuckGo juntos, por mais tempo que o 429
+        r.push((p.duckduckgo && p.duckduckgo === p['duckduckgo-lite'] && p.marginalia && !p.jina && p.duckduckgo - p.marginalia > 60_000) || `pausas: ${JSON.stringify(p)}`);
       });
       return r;
     },
@@ -74,6 +75,33 @@ module.exports = [
         /id="cfgOllamaKey"/.test(ler('renderer/index.html')) && /ollamaKey: \$\('cfgOllamaKey'\)/.test(ler('renderer/app-ajustes.js')) || 'Ajustes',
         /await garantirBuscaEmbutida\(\);\s*criarAgente\(idConversa\)/.test(ler('electron/main.js')) || 'religar antes da execução',
       ];
+    },
+  },
+  {
+    nome: 'busca: "Só o SearXNG" (Ajustes → Pesquisa) não chama nenhum buscador de reserva; o DuckDuckGo sem conexão ao abrir o app sai da cadeia; buscas iguais da mesma pergunta saem uma vez só',
+    tipo: 'unidade',
+    async executar() {
+      const r = [];
+      search.definirSoSearxng(true);
+      try {
+        await comFalsos({ searxng: new Error('HTTP 502'), jina: tres('j'), wikipedia: tres('w') }, async (chamados) => {
+          const x = await search.buscar('qualquer coisa');
+          r.push((chamados.join() === 'searxng' && x.resultados.length === 0) || chamados.join());
+          r.push((await search.testarDuckDuckGo()) === null || 'não testa o DuckDuckGo desligado');
+        });
+      } finally { search.definirSoSearxng(false); }
+      const fetchOriginal = global.fetch;
+      global.fetch = async () => { throw new TypeError('fetch failed'); };
+      try {
+        search.limparPausas();
+        r.push((await search.testarDuckDuckGo(50)) === false || 'teste');
+        const p = search.buscadoresPausados();
+        r.push(Boolean(p.duckduckgo && p['duckduckgo-lite']) || 'os dois do DuckDuckGo saem');
+      } finally { global.fetch = fetchOriginal; search.limparPausas(); }
+      const nucleo = fs.readFileSync(path.join(raiz, 'src/agent/loop-nucleo.js'), 'utf8');
+      r.push(/buscasDaPergunta\.has\(chave\)/.test(nucleo) || 'memória das buscas da pergunta');
+      r.push(/'soSearxng' in patch/.test(fs.readFileSync(path.join(raiz, 'electron/main.js'), 'utf8')) || 'aplica ao salvar');
+      return r;
     },
   },
 ];

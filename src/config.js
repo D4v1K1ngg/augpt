@@ -355,6 +355,8 @@ const DEFAULTS = {
   minutosDeInvestigacao: 10,
   // pedido de produto: preço de hoje no KaBuM, Zoom e Buscapé em cada cartão (17/10)
   ondeComprar: true,
+  // 07/12: buscar só no SearXNG, sem a cadeia de reserva (Ollama, Jina, DuckDuckGo, Marginalia, Wikipédia)
+  soSearxng: false,
   // abertura do app (19/10): a caixa pequena que cresce até virar a janela, com som
   animacaoDeAbertura: true,
   somDaAbertura: true,

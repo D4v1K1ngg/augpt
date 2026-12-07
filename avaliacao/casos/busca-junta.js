@@ -88,7 +88,8 @@ module.exports = [
       return [
         /if \(deps\.tempos && !deps\.medido\) deps = medirDeps\(deps\);/.test(nucleo) || 'mede as chamadas uma vez só',
         ['entendimento', 'pesquisa', 'material', 'escrita', 'conferencia'].every((e) => nucleo.includes(`etapa('${e}'`)) || 'as cinco etapas',
-        (loop.match(/\.then\(anotarBusca\)|anotarBusca\(await search\.buscar/g) || []).length >= 4 || 'todas as buscas anotadas (inclusive a da comunidade)',
+        // 07/12: todas passam por buscarUmaVez (buscas iguais da pergunta saem uma vez), que anota
+        (/search\.buscar\(q, opcoes\)\.then\(anotarBusca\)/.test(loop) && (loop.match(/buscarUmaVez\(/g) || []).length >= 4 && !/search\.buscar\((?!q, opcoes\)\.then\(anotarBusca\))/.test(loop)) || 'todas as buscas anotadas (inclusive a da comunidade)',
         /tempos \}\);/.test(loop) && /if \(e\?\.tempos\) d\.tempos = e\.tempos;/.test(ler('src/registro.js')) || 'vai para o registro',
         /function linhasDeTempo/.test(ler('renderer/app-historico.js')) || 'relatório',
         /if \(!tempos\.primeiraPalavraMs\) tempos\.primeiraPalavraMs = Date\.now\(\) - inicio;/.test(loop) || 'a primeira palavra',

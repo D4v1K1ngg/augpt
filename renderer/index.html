@@ -1339,6 +1339,9 @@
         <section class="grupo">
           <h2>Buscadores</h2>
           <p class="dica grupo-sub">A busca tenta vários provedores em cadeia até um responder (busca embutida ou SearXNG → Ollama → Jina → DuckDuckGo → Marginalia → Wikipédia). Um buscador que acabou de falhar fica de fora por alguns minutos. A busca embutida se instala na aba Componentes. O Ollama e a Jina exigem chave própria; sem ela, ficam de fora. A chave pública da Marginalia costuma esgotar — pegue a sua de graça em marginalia-search.com/api.</p>
+          <label class="linha"><span class="linha-texto"><span>Só o SearXNG</span><small>Busca apenas no SearXNG (o embutido ou o seu) e deixa de fora os de reserva: Ollama, Jina, DuckDuckGo, Marginalia e Wikipédia. Mais rápido quando o SearXNG está no ar; se ele cair, a pesquisa fica sem resultados até ele voltar.</small></span>
+            <input type="checkbox" id="cfgSoSearxng" class="caixa" />
+          </label>
           <label class="linha"><span>SearXNG próprio (opcional)</span>
             <input type="text" id="cfgSearx" placeholder="http://localhost:8888" />
           </label>

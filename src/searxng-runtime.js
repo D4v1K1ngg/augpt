@@ -202,6 +202,15 @@ function gerarSettingsYml({ secretKey, porta }) {
     '    disabled: false',
     '  - name: yandex',
     '    disabled: false',
+    // 07/12 (Davi: "buscar melhorias no SearchNG"): medido com 10 consultas reais, os três ligados por padrão nunca
+    // responderam — Brave e Google CSE suspensos por "too many requests", o DuckDuckGo por timeout, que segurava a
+    // busca inteira até os 3 s do limite (3 de 10 consultas levaram 3 s; as outras, 0,6 a 1,4 s)
+    '  - name: brave',
+    '    disabled: true',
+    '  - name: duckduckgo',
+    '    disabled: true',
+    '  - name: google cse',
+    '    disabled: true',
     '',
   ].join('\n');
 }
@@ -215,7 +224,7 @@ function atualizarSettingsYml(arquivo) {
   } catch {
     return false;
   }
-  if (/name: yandex/.test(atual)) return false;
+  if (/name: google cse/.test(atual)) return false;
   const secretKey = /secret_key: "([^"]+)"/.exec(atual)?.[1];
   const porta = Number(/^\s*port: (\d+)/m.exec(atual)?.[1]);
   if (!secretKey || !porta) return false;

@@ -632,6 +632,8 @@
     'Fontes da comunidade': 'Community sources',
     'Fóruns e comunidades onde o agente procura opinião de quem usa, um endereço por linha. Vazio usa a lista padrão (Reddit, Clube do Hardware, Fórum Adrenaline e Head-Fi).': 'Forums and communities where the agent looks for user opinions, one address per line. Empty uses the default list (Reddit, Clube do Hardware, Fórum Adrenaline and Head-Fi).',
     'Mostrar onde comprar': 'Show where to buy',
+    'Só o SearXNG': 'SearXNG only',
+    'Busca apenas no SearXNG (o embutido ou o seu) e deixa de fora os de reserva: Ollama, Jina, DuckDuckGo, Marginalia e Wikipédia. Mais rápido quando o SearXNG está no ar; se ele cair, a pesquisa fica sem resultados até ele voltar.': 'Searches only SearXNG (the built-in one or yours) and leaves out the fallbacks: Ollama, Jina, DuckDuckGo, Marginalia and Wikipedia. Faster while SearXNG is up; if it goes down, research gets no results until it comes back.',
     'Nos pedidos de produto, cada cartão ganha o preço de hoje no KaBuM e nos comparadores Zoom e Buscapé (que cobrem várias lojas), com link. O preço vem da página da loja, não do modelo. Lojas que bloqueiam leitura automática ou não publicam os preços em dados (Magalu, Terabyte, Pichau, eBay) aparecem só pelos comparadores.': 'For product requests, each card gets today\'s price at KaBuM and the Zoom and Buscapé price comparators (which cover several stores), with a link. The price comes from the store page, not from the model. Stores that block automated reading or don\'t publish prices as data (Magalu, Terabyte, Pichau, eBay) only appear through the comparators.',
     'Resumir as páginas das tarefas com o modelo': 'Summarize task pages with the model',
     // a voz do AuGPT (27/10)

@@ -635,6 +635,7 @@ ipcMain.handle('config:set', (_e, patch) => {
   if (patch && 'acessoCelular' in patch) aplicarAcessoCelular().catch(() => {});
   if (patch && 'nomeDaChamada' in patch) aplicarNomeDaChamada({ zerar: String(patch.nomeDaChamada || '') !== nomeAntesDoPatch });
   if (patch && patch.ouvirChamada === false) soltarModelosDaVoz();
+  if (patch && 'soSearxng' in patch) busca.definirSoSearxng(config.data.soSearxng);
   if (`${config.data.motor}|${config.data.numCtx}|${JSON.stringify(config.data.aceleracao || {})}` !== motorAntes) aplicarMotor(); // a página manda tudo a cada ajuste
   if (agent) Object.assign(agent.config, configParaAgente());
   return dados;
@@ -3556,6 +3557,8 @@ app.whenReady().then(() => {
   if (carga.problemas.length) console.warn('Ferramentas com problema:', carga.problemas);
 
   busca.definirPersonalizados(config.data.dominiosPersonalizados || []);
+  busca.definirSoSearxng(config.data.soSearxng);
+  setTimeout(() => busca.testarDuckDuckGo().catch(() => {}), 2000); // fora do caminho da abertura
   mcp = new GerenciadorMCP();
   conectarMCP();
   searxngRuntime = new RuntimeSearXNG({ userDataPath: app.getPath('userData') });

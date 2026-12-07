@@ -87,6 +87,7 @@ function preencherConfig() {
   $('cfgAnimacaoDeAbertura').checked = config.animacaoDeAbertura !== false;
   $('cfgSomDaAbertura').checked = config.somDaAbertura !== false;
   $('cfgOndeComprar').checked = config.ondeComprar !== false;
+  $('cfgSoSearxng').checked = config.soSearxng === true;
   $('cfgFontesComunidade').value = (config.fontesComunidade || []).join('\n');
   $('cfgNavegadorVisivel').checked = config.navegadorVisivel !== false;
   $('cfgDownloadsDoNavegador').value = config.downloadsDoNavegador === 'pasta-de-trabalho' ? 'pasta-de-trabalho' : 'perguntar';
@@ -149,6 +150,7 @@ async function salvarAjustes() {
     animacaoDeAbertura: $('cfgAnimacaoDeAbertura').checked,
     somDaAbertura: $('cfgSomDaAbertura').checked,
     ondeComprar: $('cfgOndeComprar').checked,
+    soSearxng: $('cfgSoSearxng').checked,
     // um endereço por linha; vazio = lista padrão (dados/comunidades.json)
     fontesComunidade: $('cfgFontesComunidade')
       .value.split(/\n+/)

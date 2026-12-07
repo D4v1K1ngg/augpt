@@ -35,9 +35,11 @@ const { qualidadeDoDominio, tipoDaPagina } = require('../../tools/search');
  * eles são o que se procura.
  */
 const RISCO_FORA = new Set(['alto', 'bloqueado']);
-const PRAZO_DA_PAGINA_MS = 8000;
+// 07/12 (1.450 leituras dos registros: metade abre em 0,9 s, 75% em 2,2 s, 90% em 4,6 s): 8 s → 6 s e a folga 3 s → 2 s. A
+// página atrasada continua por trás e entra na escrita se chegar antes dela
+const PRAZO_DA_PAGINA_MS = 6000;
 // depois que uma página da rodada fica pronta, quanto as outras ainda podem demorar (27/10)
-const FOLGA_DA_RODADA_MS = 3000;
+const FOLGA_DA_RODADA_MS = 2000;
 function comCredibilidade(ordenados, { comunidade = false, maximo = 8, porSite = 2, jaVistos = [], oficiais = [], recomendacao = false, porTipo = true } = {}) {
   const contagem = new Map();
   for (const f of jaVistos) contagem.set(dominio(f.url), (contagem.get(dominio(f.url)) || 0) + 1);
@@ -1325,7 +1327,7 @@ Continue a pesquisa com as ferramentas, ou chame pronto.` });
     const t0 = Date.now();
     // e as não lidas mais ligadas à pergunta (o resumo da busca delas também vai para o escritor): até 8
     const naoLidas = (await ordenar(pergunta, fontes.filter((f) => !f.trechos?.length && f.resumo && !f.imagem).map((f) => ({ f, texto: `${f.titulo || ''} ${f.resumo}` })), { embed, maximo: 8 }).catch(() => [])).map((x) => x.f);
-    const tipos = await classificarFontes(fontes, { decidir: deps.decidir, modelo: deps.modeloTipoDeFonte, perguntar: typeof deps.julgarFonte === 'function' ? deps.julgarFonte : undefined, naCpu: deps.tipoDeFonteNaCpu === true, signal, naoLidas });
+    const tipos = await classificarFontes(fontes, { decidir: deps.decidir, modelo: deps.modeloTipoDeFonte, perguntar: typeof deps.julgarFonte === 'function' ? deps.julgarFonte : undefined, naCpu: deps.tipoDeFonteNaCpu === true, ...(deps.tipoDeFonteParalelo > 1 && typeof deps.julgarFonte === 'function' ? { paralelo: deps.tipoDeFonteParalelo } : {}), signal, naoLidas });
     fontes.tempoDosTipos = Date.now() - t0;
     if (tipos.classificadas) emit('aviso', { texto: `tipo das fontes (${tipos.pelo ? `${tipos.quem === 'principal' ? 'modelo principal' : 'Tev1'} em ${tipos.pelo} de ${tipos.classificadas}` : 'pelas regras'}, ${(fontes.tempoDosTipos / 1000).toFixed(1)} s): ${Object.entries(tipos.contagem).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k}`).join(' · ')}` });
     if (process.env.DEPURAR_MATERIAL) console.error(`[tipos] ${fontes.filter((f) => f.tipoFonte).map((f) => `[${f.n}] ${dominio(f.url)}=${f.tipoFonte}${f.confTipo ? `(${f.confTipo.toFixed(2)})` : `/${f.tipoPor}`}`).join(' · ')}`);

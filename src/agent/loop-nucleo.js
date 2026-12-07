@@ -38,6 +38,26 @@ const { mesmaResposta } = require('./resposta-repetida');
 const { semPalavrao } = require('./sem-palavrao');
 const { escolherEspecialista } = require('./especialistas');
 const { embedDasPaginas } = require('./embed-paginas');
+
+/*
+ * Site que não abre (07/12, Davi: "melhorias na pesquisa"): nos 300 registros, o TikTok falhou 15 de 19 leituras (6,6 s
+ * cada), o ozon.ru 5 de 5 (8 s), um endereço "go" 32 de 32 (5,8 s). Duas falhas seguidas e o site fica 30 min sem
+ * leitura nesta sessão do app; uma leitura que abre zera a conta.
+ */
+const FALHAS_PARA_PULAR = 2;
+const PULAR_MS = 30 * 60_000;
+const leiturasDoSite = new Map(); // site → { seguidas, ate }
+function sitePulado(site, agora = Date.now()) {
+  return Boolean(site) && (leiturasDoSite.get(site)?.ate || 0) > agora;
+}
+function anotarLeitura(site, ok, agora = Date.now()) {
+  if (!site) return;
+  if (ok) return void leiturasDoSite.delete(site);
+  const s = leiturasDoSite.get(site) || { seguidas: 0, ate: 0 };
+  s.seguidas += 1;
+  if (s.seguidas >= FALHAS_PARA_PULAR) s.ate = agora + PULAR_MS;
+  leiturasDoSite.set(site, s);
+}
 const { tev1DaPlaca, doOllama } = require('./tev1-da-placa');
 const { rerankerDe } = require('../reranker');
 const { openscadDe } = require('../cad/openscad');
@@ -133,6 +153,15 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
     }
     return x;
   };
+  // a mesma busca uma vez só por pergunta (07/12, Davi: "faz todas"): na pergunta da Sound Blaster G6, "Sound Blaster G6"
+  // e "Sound Blaster G6 review" foram ao SearXNG duas vezes cada — vinham de caminhos diferentes (critérios, comunidade,
+  // preço). Mesma consulta e mesmas opções → o mesmo resultado; consultas só parecidas continuam separadas
+  const buscasDaPergunta = new Map();
+  const buscarUmaVez = (q, opcoes) => {
+    const chave = JSON.stringify([String(q).toLowerCase().replace(/s+/g, ' ').trim(), opcoes.categoria || '', opcoes.periodo || '', opcoes.idioma || '', opcoes.pular || []]);
+    if (!buscasDaPergunta.has(chave)) buscasDaPergunta.set(chave, search.buscar(q, opcoes).then(anotarBusca));
+    return buscasDaPergunta.get(chave);
+  };
   const deps = {
     tempos,
     signal,
@@ -162,14 +191,14 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
       if (recente) {
         const soSearxng = { ...opcoes, periodo: 'month', pular: search.CADEIA.map((p) => p.nome).filter((n) => n !== 'searxng') };
         const [noticias, web] = await Promise.all([
-          search.buscar(q, { ...soSearxng, categoria: 'news' }).then(anotarBusca).then((x) => x.resultados.map((r) => ({ ...r, recente: true }))).catch(() => []),
-          search.buscar(q, opcoes).then(anotarBusca).then((x) => x.resultados).catch(() => []),
+          buscarUmaVez(q, { ...soSearxng, categoria: 'news' }).then((x) => x.resultados.map((r) => ({ ...r, recente: true }))).catch(() => []),
+          buscarUmaVez(q, opcoes).then((x) => x.resultados).catch(() => []),
         ]);
         const vistos = new Set();
         const juntos = [...noticias.slice(0, 6), ...web].filter((r) => !vistos.has(r.url) && vistos.add(r.url));
         if (juntos.length >= 3) return juntos;
       }
-      return anotarBusca(await search.buscar(q, opcoes)).resultados;
+      return (await buscarUmaVez(q, opcoes)).resultados;
     },
     // "meu computador" (18/10): a máquina do usuário (a memória central vai em toda resposta, por `preferencias`)
     sobreOUsuario: async () => {
@@ -216,6 +245,9 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
     // o tipo de cada fonte lida (24/11, fase 1): o Tev1 da placa (src/agent/tev1-da-placa.js); '' = as regras
     modeloTipoDeFonte: tev1.tipos,
     tipoDeFonteNaCpu: tev1.naCpu === true,
+    // 07/12 (Davi: "paralelizar… no modelo principal"): no llama.cpp o modelo atende 4 pedidos juntos (slots) — 12 fontes
+    // julgadas pelo Gemma 4 12B: em série 1,4 s, 4 de cada vez 0,67 s. No Ollama, o mesmo modelo atende em fila: uma por vez
+    tipoDeFonteParalelo: require('../llm/llamacpp').doLlamaCpp(modelo) ? 4 : 1,
     // 25/11 (o padrão, Ajustes → Pesquisa): o modelo principal julga cada fonte, uma por vez (src/agent/tipo-de-fonte.js)
     julgarFonte: tev1.principal
       ? async (prompt, { timeoutMs = 6000 } = {}) => {
@@ -230,22 +262,24 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
     lerPagina: async (url) => {
       const t = Date.now();
       let ok = false;
+      let site = '';
+      try {
+        site = new URL(url).hostname.replace(/^www\./, '');
+      } catch {
+        // endereço inválido: não conta
+      }
+      if (sitePulado(site)) return null;
       try {
         const p = await lerComCache(url, ctxWeb);
         ok = Boolean(p?.texto);
         return p;
       } finally {
-        let site = '';
-        try {
-          site = new URL(url).hostname.replace(/^www\./, '');
-        } catch {
-          // endereço inválido: não conta
-        }
         if (site) {
           const s = (tempos.sites[site] ||= { vezes: 0, ms: 0, falhas: 0 });
           s.vezes += 1;
           s.ms += Date.now() - t;
           if (!ok) s.falhas += 1;
+          anotarLeitura(site, ok);
         }
       }
     },
@@ -269,7 +303,7 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
       // escreveu em inglês vai assim às fontes em inglês
       const ingles = !/[ãõçáéíóúâêàü]/i.test(q) && /\b(best|for|the|with|vs|review|good|budget|gaming|which|recommend\w*)\b/i.test(q);
       const lista = consultasNaComunidade(q, { config: cfg, maximo: 4, emIngles: ingles ? q : '' });
-      const achados = await Promise.all(lista.map((c) => search.buscar(c.consulta, { searxngUrl: cfg.searxngUrl, marginaliaKey: cfg.marginaliaKey, jinaKey: cfg.jinaKey, ollamaKey: cfg.ollamaKey, idioma: c.idioma }).then(anotarBusca).then((x) => x.resultados).catch(() => [])));
+      const achados = await Promise.all(lista.map((c) => buscarUmaVez(c.consulta, { searxngUrl: cfg.searxngUrl, marginaliaKey: cfg.marginaliaKey, jinaKey: cfg.jinaKey, ollamaKey: cfg.ollamaKey, idioma: c.idioma }).then((x) => x.resultados).catch(() => [])));
       return achados.flat();
     },
   };
@@ -614,4 +648,4 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
   }
 }
 
-module.exports = { responderPeloNucleo };
+module.exports = { responderPeloNucleo, sitePulado, anotarLeitura };

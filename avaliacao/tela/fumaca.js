@@ -35,6 +35,9 @@ if (process.env.FUMACA_MODELO) cfg.model = process.env.FUMACA_MODELO;
 delete cfg.calibracaoGpu; // a cópia calibra do zero
 // motor próprio (07/12): a cópia não tem os componentes — usa o llama-server do app de verdade
 if (!cfg.llamaServer) cfg.llamaServer = ['llamacpp', 'reranker'].map((c) => path.join(appData, 'AuGPT', 'componentes', c, 'bin', 'llama-server.exe')).find((p) => fs.existsSync(p));
+// 07/12: e a busca embutida do app de verdade (sem ela, toda busca da cópia caía para os buscadores de reserva)
+const searxngDoApp = path.join(appData, 'AuGPT', 'searxng-runtime');
+if (fs.existsSync(searxngDoApp)) fs.symlinkSync(searxngDoApp, path.join(dados, 'searxng-runtime'), 'junction');
 fs.mkdirSync(cfg.workspace, { recursive: true });
 fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify(cfg, null, 2));
 
@@ -50,6 +53,8 @@ const PERGUNTAS = [
   // 07/12: preços nas lojas como ferramenta — o cartão das lojas e o texto do modelo, sem pesquisa na web
   ...(comPesquisa ? [{ pedido: 'quanto está a rtx 5080?', rota: 'pesquisa', confere: (t) => /R\$\s?\d/.test(t) && /Menor preço/.test(t), mostrar: true }] : []),
   ...(comPesquisa ? [{ pedido: 'qual a população atual de Vitória-ES?', rota: 'pesquisa', confere: (t) => /habitantes/i.test(t), raciocinio: true }] : []),
+  // FUMACA_PERGUNTA="…": mais uma pergunta, com o tempo de cada etapa no fim (07/12: medir a pesquisa no app de verdade)
+  ...(process.env.FUMACA_PERGUNTA ? [{ pedido: process.env.FUMACA_PERGUNTA, rota: 'pesquisa', confere: (t) => t.length > 200, tempos: true }] : []),
 ];
 
 let encerrar = () => {};
@@ -156,6 +161,7 @@ const conferir = (ok, msg) => {
   for (const p of PERGUNTAS) {
     const r = registros.find((x) => x.pedido === p.pedido);
     conferir(r?.rota === p.rota, `registro: "${p.pedido}" pela rota ${p.rota} (gravou ${r?.rota})`);
+    if (p.tempos && r) console.log(`   ${Math.round(r.duracaoMs / 1000)} s · etapas ${JSON.stringify(r.tempos?.etapas)} · buscadores ${JSON.stringify(r.tempos?.buscadores)} · modelo por tarefa ${JSON.stringify(r.tempos?.modeloPorTarefa)} · 1ª palavra ${r.tempos?.primeiraPalavraMs} ms`);
   }
   if (process.env.FUMACA_MODELO) {
     // a calibração roda depois de uma resposta, se o modelo transbordou para a RAM
@@ -169,6 +175,12 @@ const conferir = (ok, msg) => {
   ws.close();
   encerrar();
   await esperar(800);
+  // o link para a busca do app sai antes (apagar a pasta não pode descer pelo link até a instalação de verdade)
+  try {
+    fs.unlinkSync(path.join(dados, 'searxng-runtime'));
+  } catch {
+    // sem o link
+  }
   fs.rmSync(dados, { recursive: true, force: true });
   console.log(falhas.length ? `\n${falhas.length} falha(s)` : '\ntudo certo');
   process.exit(falhas.length ? 1 : 0);
