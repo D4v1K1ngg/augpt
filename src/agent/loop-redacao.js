@@ -257,6 +257,7 @@ class Redacao {
       // 10/10 (SR-71 com qwen3.5:9b): 1.600 tokens de raciocínio e nenhum de texto
       pensar: false,
       signal: this.controller.signal,
+      onPensamento: (p) => this.emit('pensamento-vivo', { texto: p }),
       onToken: (pedaco) => this.emit('resposta-token', { pedaco }),
     });
     if (contextoReduzido) this.avisarContextoReduzido('redação', contextoReduzido);

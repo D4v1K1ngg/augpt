@@ -221,7 +221,13 @@ function configDoApp() {
     const { pastaDoOllama, modelosDoOllama } = require('../src/llm/modelos-do-ollama');
     const comp = path.join(DADOS_DO_APP, 'componentes');
     const exe = [cfg.llamaServer, path.join(comp, 'llamacpp', 'bin', 'llama-server.exe'), path.join(comp, 'reranker', 'bin', 'llama-server.exe')].find((p) => p && fs.existsSync(p));
-    const m = require('../src/llm/llamacpp').definirMotor({ ativo: true, exe, importados: modelosDoOllama(pastaDoOllama({ config: cfg })).filter((x) => x.compativel), numCtx: cfg.numCtx });
+    // os do catálogo também (06/12: o gpt-oss baixado do Hugging Face não está no Ollama e a régua não o achava) —
+    // a mesma pasta e a mesma ordem do app (electron/main.js, pastaDosModelos e aplicarMotor)
+    const ollamaDir = pastaDoOllama({ config: cfg });
+    const pastaCatalogo = cfg.pastaModelos || (ollamaDir ? path.join(path.dirname(ollamaDir), 'modelos-gguf') : path.join(DADOS_DO_APP, 'modelos'));
+    const baixados = require('../src/llm/baixar-modelos').baixados(pastaCatalogo);
+    const doOllama = modelosDoOllama(ollamaDir).filter((x) => x.compativel && !baixados.some((b) => b.nome === x.nome));
+    const m = require('../src/llm/llamacpp').definirMotor({ ativo: true, exe, importados: [...baixados, ...doOllama], numCtx: cfg.numCtx });
     console.log(amarelo(`  motor llama.cpp: ${m.modelos} modelos, ${exe}`));
     cfg.motor = 'llamacpp';
   }
@@ -353,12 +359,13 @@ async function principal() {
     process.exit(0);
   }
 
+  // o motor antes da lista (05/12): com o llama.cpp e o Ollama desligado, a lista vem do motor
+  const { cfg, modelo } = configDoApp();
   const instalados = (await ollama.listModels(HOST).catch(() => [])).map((m) => m.name || m);
   if (!instalados.length) {
     console.log(vermelho('O Ollama não respondeu (ou não tem modelo). Ligue o Ollama e rode de novo.'));
     process.exit(1);
   }
-  const { cfg, modelo } = configDoApp();
   const juiz = args.juiz || ['qwen2.5:14b', modelo].find((m) => instalados.includes(m)) || modelo;
   const busca = await prepararBusca(cfg);
   cfg.searxngUrl = busca.url;

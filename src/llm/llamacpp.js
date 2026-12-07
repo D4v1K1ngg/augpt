@@ -42,7 +42,7 @@ let buscar = (...a) => fetch(...a);
  * 82×83, 4B 178×188, gpt-oss 167×176, Gemma 4 26B 136×128, Qwen3.8 27B 52×46 — com `--fit on` (o llama.cpp divide
  * placa e RAM sozinho, como o Ollama; sem ele os grandes nem abriam), margem de 256 MB e a visão (mmproj) na RAM.
  */
-const motor = { ativo: false, exe: '', importados: [], variantes: [], numCtx: 16384 };
+const motor = { ativo: false, exe: '', importados: [], variantes: [], numCtx: 16384, aceleracao: {} };
 const EMBEDDING = /embed|bge-|bge$|nomic|minilm|e5-|gte-|snowflake/i;
 
 const semLatest = (n) => String(n || '').replace(/:latest$/, '');
@@ -51,7 +51,7 @@ const todos = () => (motor.ativo ? [...modelos, ...motor.variantes, ...motor.imp
 const ehGerenciado = (m) => Boolean(m?.gerenciado);
 
 /** Um modelo do motor a partir dos arquivos (Ollama ou catálogo): os argumentos vêm dos parâmetros dele. */
-function doMotor({ nome, arquivo, mmproj = '', parametros = {}, origem = 'ollama' }) {
+function doMotor({ nome, arquivo, mmproj = '', rascunho = '', parametros = {}, origem = 'ollama' }) {
   const embedding = EMBEDDING.test(nome);
   const naCpu = Number(parametros.num_gpu) === 0;
   const ctxProprio = Number(parametros.num_ctx) > 0 ? Math.max(2048, Number(parametros.num_ctx)) : 0;
@@ -60,6 +60,7 @@ function doMotor({ nome, arquivo, mmproj = '', parametros = {}, origem = 'ollama
     servidor: motor.exe,
     arquivo,
     mmproj: embedding ? '' : mmproj,
+    rascunho,
     argumentos: '',
     esforco: 'low',
     folga: 0,
@@ -76,8 +77,9 @@ function doMotor({ nome, arquivo, mmproj = '', parametros = {}, origem = 'ollama
  * Liga ou desliga o motor. `exe`: o llama-server; `importados`: os modelos lidos da pasta do Ollama (e, na fase 2, os
  * do catálogo). Os servidores de modelos que mudaram ou sumiram desligam.
  */
-function definirMotor({ ativo = false, exe = '', importados = [], numCtx } = {}) {
+function definirMotor({ ativo = false, exe = '', importados = [], numCtx, aceleracao } = {}) {
   motor.ativo = Boolean(ativo && exe);
+  if (aceleracao && typeof aceleracao === 'object') motor.aceleracao = aceleracao;
   motor.exe = exe || '';
   if (Number(numCtx) > 0) motor.numCtx = Number(numCtx);
   motor.importados = motor.ativo ? importados.map((x) => doMotor(x)) : [];
@@ -98,6 +100,18 @@ function criarVariante(nome, de, parametros = {}) {
   return v;
 }
 
+// Strata (06/12): motor para MoE que não cabe na placa — o Qwen 4 foi de 38 para ~150 tok/s, mesma nota na régua.
+// `strata serve` fica em primeiro plano como o llama-server (liga, responde em /health, cai junto com o processo).
+const STRATA_PYTHON = () => path.join(process.env.LOCALAPPDATA || '', 'Strata', 'terminal', 'current', 'python', 'python.exe');
+function comoStrata(m, porta) {
+  const py = path.join(path.dirname(path.dirname(m.servidor)), 'strata.py');
+  return {
+    args: [py, 'serve', '--profile', m.arquivo, '--host', '127.0.0.1', '--port', String(porta)],
+    // o Python privado do Strata, sem nada de fora (o mesmo que o strata.cmd faz)
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONNOUSERSITE: '1', PYTHONHOME: '', PYTHONPATH: '' },
+  };
+}
+
 /** Separa os argumentos como o terminal ("-c 16384 --jinja", com aspas para caminho com espaço). */
 function separarArgumentos(texto) {
   return (String(texto || '').match(/"[^"]*"|\S+/g) || []).map((a) => a.replace(/^"(.*)"$/, '$1'));
@@ -108,8 +122,10 @@ function definirModelos(lista = []) {
   const validos = (Array.isArray(lista) ? lista : [])
     .map((m) => ({
       nome: semLatest(String(m?.nome || '').trim()),
-      servidor: String(m?.servidor || '').trim(),
-      arquivo: String(m?.arquivo || '').trim(),
+      // Strata (06/12): { nome, strata: "<configuração do launch>.json" } — o servidor é o Python do Strata Terminal
+      ...(String(m?.strata || '').trim()
+        ? { servidor: STRATA_PYTHON(), arquivo: String(m.strata).trim(), strata: true }
+        : { servidor: String(m?.servidor || '').trim(), arquivo: String(m?.arquivo || '').trim() }),
       mmproj: String(m?.mmproj || '').trim(),
       argumentos: String(m?.argumentos || '').trim(),
       esforco: String(m?.esforco || 'low').trim() || 'low',
@@ -131,8 +147,18 @@ function doLlamaCpp(nome) {
 }
 
 /** Para a lista de modelos (no formato de /api/tags). */
+// a lista sem repetição (06/12, Davi: "minha lista de modelos ficou duplicada"): o mesmo arquivo com os mesmos parâmetros
+// sob dois nomes do Ollama (llama3.1 e llama3.1:8b) aparece uma vez, e as cópias sem nome que o Ollama cria
+// ("llamacpp:<sha256>") saem. Os nomes escondidos continuam funcionando se a configuração usar algum.
+const SEM_NOME = /^llamacpp:[0-9a-f]{64}$/i;
 function naLista() {
-  return todos().map((m) => {
+  const vistos = new Set();
+  return todos().filter((m) => {
+    if (!m.gerenciado) return true;
+    const chave = JSON.stringify([m.arquivo, m.parametros || {}]);
+    if (SEM_NOME.test(m.nome) || vistos.has(chave)) return false;
+    return vistos.add(chave);
+  }).map((m) => {
     let size = 0;
     try {
       size = fs.statSync(m.arquivo).size;
@@ -195,12 +221,107 @@ function argumentosDoMotor(m, ctx) {
   // 8192 (05/12): com os dois embeddings e o reranker em 8192 ligados antes, o gpt-oss caía de 220 para 80 tok/s; em
   // 4096 fica em 220 e os embeddings no mesmo tempo. Os textos vão até 4000 caracteres (memória), então cabe.
   if (m.embedding) return ['--embedding', '-c', '8192', '-b', '4096', '-ub', '4096', ...(m.naCpu ? ['-ngl', '0'] : ['--fit', 'on', '--fit-target', '256'])];
-  const lugar = m.naCpu ? ['-ngl', '0'] : ['--fit', 'on', '--fit-target', '256', ...(m.mmproj ? ['--no-mmproj-offload'] : [])];
-  return [...lugar, '-c', String(ctx), '--jinja'];
+  // leitura direta do disco (06/12, Davi: "os modelos estão usando muita RAM"): mapeado (o padrão), o Windows deixava
+  // o modelo inteiro também na RAM — gpt-oss 11 GB no processo; com `dio`, 1 GB, mesma velocidade (220 tok/s) e
+  // 2,6 s a mais para carregar. O da CPU (-ngl 0) precisa dele na RAM de qualquer jeito: fica mapeado.
+  const lugar = m.naCpu ? ['-ngl', '0'] : ['--fit', 'on', '--fit-target', '256', '--load-mode', 'dio', ...(m.mmproj ? ['--no-mmproj-offload'] : [])];
+  // com o leitor de imagens ligado, sem rascunho (ver modoDoPedido)
+  const a = m.mmproj ? null : aceleracaoDe(m);
+  return [...lugar, '-c', String(ctx), '--jinja', ...(a?.ligada ? a.args : [])];
+}
+
+/*
+ * Aceleração (speculative decoding) por modelo — escolhida nos Ajustes → Modelos (07/12, Davi: "possam ser
+ * escolhidos pelos usuários, ativadas por padrão nos modelos que testamos"). Três tipos:
+ * - n-gramas (ngram-mod): o que repete o texto já visto sai adiantado. gpt-oss: ajustar código 216 → 632 tok/s, texto
+ *   igual (~224). O coder e os deepseek-r1 (repetem o raciocínio na resposta — a documentação do llama.cpp cita os
+ *   dois). Fora da família Qwen 3.5/3.8: nela o texto do Qwen3.8 caiu de 45 para 14 tok/s.
+ * - MTP: o arquivo traz a camada (nextn) — Qwen3.8 27B (+30 a +60% na comunidade), o Qwen 3.5 das versões "MTP" da
+ *   Unsloth (9B Q8: ~150–170 tok/s no texto). Desligado por padrão no qwen3.6 35B: não cabe na placa de 16 GB e no
+ *   Qwen 4 de mesma forma caiu de 34–42 para 17–20 tok/s.
+ * - drafter: o Gemma 4 usa um modelo à parte do Google (o "assistant") — o do catálogo vem junto no download
+ *   (`m.rascunho`); o dos Gemma do Ollama fica em <pasta do Ollama>/../modelos-gguf/gemma4-mtp/.
+ * A escolha da pessoa (`motor.aceleracao[nome]`) vale sobre o padrão.
+ */
+const NGRAM = /gpt-oss|qwen2.5-coder:7b|deepseek-r1/i;
+const MTP_DESLIGADO = /qwen3.6:35b/i;
+const temMtp = (() => {
+  const vistos = new Map();
+  return (arquivo) => {
+    if (!arquivo) return false;
+    if (!vistos.has(arquivo)) {
+      let sim = false;
+      try {
+        const fd = fs.openSync(arquivo, 'r');
+        const b = Buffer.alloc(64 * 1024);
+        fs.readSync(fd, b, 0, b.length, 0);
+        fs.closeSync(fd);
+        sim = b.includes('nextn_predict_layers'); // a chave fica no começo do cabeçalho, nos parâmetros da arquitetura
+      } catch {
+        // arquivo fora do lugar: sem aceleração
+      }
+      vistos.set(arquivo, sim);
+    }
+    return vistos.get(arquivo);
+  };
+})();
+function drafterDoGemma(m) {
+  if (m.rascunho) return fs.existsSync(m.rascunho) ? m.rascunho : '';
+  const t = /^gemma4:(26b-a4b|12b|e4b|e2b)-it-(qat|q8_0)/i.exec(m.nome || '');
+  if (!t || !m.arquivo || m.origem !== 'ollama') return '';
+  const arquivo = path.join(path.dirname(path.dirname(path.dirname(m.arquivo))), 'modelos-gguf', 'gemma4-mtp', `gemma4-${t[1].toLowerCase()}${/qat/i.test(t[2]) ? '-qat' : ''}-mtp-Q8_0.gguf`);
+  return fs.existsSync(arquivo) ? arquivo : '';
+}
+/** A aceleração que o modelo aceita ({ tipo, padrao, ligada, args }) ou null. */
+function aceleracaoDe(m) {
+  if (!ehGerenciado(m) || m.embedding || m.naCpu) return null;
+  const drafter = drafterDoGemma(m);
+  const a = NGRAM.test(m.nome)
+    ? { tipo: 'ngram', padrao: true, args: ['--spec-type', 'ngram-mod'] }
+    : drafter
+      ? { tipo: 'drafter', padrao: true, args: ['--spec-type', 'draft-mtp', '--model-draft', drafter] }
+      : temMtp(m.arquivo)
+        ? { tipo: 'mtp', padrao: !MTP_DESLIGADO.test(m.nome), args: ['--spec-type', 'draft-mtp', '--spec-draft-n-max', /qwen3.5/i.test(m.nome) ? '6' : '2'] }
+        : null;
+  if (!a) return null;
+  const escolha = motor.aceleracao[m.nome];
+  return { ...a, ligada: typeof escolha === 'boolean' ? escolha : a.padrao };
+}
+/** Para os Ajustes → Modelos: os modelos que aceitam aceleração e como está cada um. */
+function aceleracoes() {
+  return todos()
+    .map((m) => ({ nome: m.nome, a: aceleracaoDe(m) }))
+    .filter((x) => x.a)
+    .map(({ nome, a }) => ({ nome, tipo: a.tipo, padrao: a.padrao, ligada: a.ligada }));
+}
+
+/*
+ * Imagem × rascunho (06/12, Davi: "E quanto imagem tem como resolver?"): o llama.cpp com o leitor de imagens (mmproj)
+ * e o MTP juntos trava ao receber imagem (issue #22867) ou perde o ganho (unsloth #5534). Então o modelo que tem os
+ * dois liga em um modo por vez: pedido só de texto → com o rascunho e sem o mmproj; com imagem → com o mmproj e sem o
+ * rascunho. A troca religa o servidor (a assinatura muda); conversa só de texto ou só de imagem não troca.
+ */
+const RASCUNHO_ARG = /^--(spec-|model-draft)/;
+function semRascunho(args) {
+  const saida = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (!RASCUNHO_ARG.test(args[i])) saida.push(args[i]);
+    else if (args[i + 1] && !args[i + 1].startsWith('-')) i += 1; // o valor da opção sai junto
+  }
+  return saida;
+}
+const argumentosDoUsuario = (m) => (m.mmproj ? semRascunho(separarArgumentos(m.argumentos)) : separarArgumentos(m.argumentos));
+function modoDoPedido(m, corpo = {}) {
+  if (!m.mmproj || m.strata) return m;
+  const comImagem = (corpo.messages || []).some((x) => Array.isArray(x.images) && x.images.length);
+  if (comImagem) return m;
+  const semLeitor = { ...m, mmproj: '' };
+  const temRascunho = [...argumentosDoMotor(semLeitor, 0), ...argumentosDoUsuario(semLeitor)].some((a) => RASCUNHO_ARG.test(a));
+  return temRascunho ? semLeitor : m;
 }
 
 async function _ligar(m, host, ctx = 0) {
-  if (!fs.existsSync(m.servidor)) throw new Error(`não achei o llama-server em ${m.servidor}`);
+  if (!fs.existsSync(m.servidor)) throw new Error(m.strata ? 'não achei o Strata Terminal (instale pelo install.ps1 do Strata)' : `não achei o llama-server em ${m.servidor}`);
   if (!fs.existsSync(m.arquivo)) throw new Error(`não achei o modelo em ${m.arquivo}`);
   // a placa é uma só para os modelos de conversa: o outro desliga antes. Embeddings e os da CPU (o Tev1 "-cpu") ficam
   // ligados juntos — como o Ollama fazia com o nomic ao lado do modelo principal.
@@ -212,8 +333,9 @@ async function _ligar(m, host, ctx = 0) {
   if (grande || !ehGerenciado(m)) await liberarPlaca(host);
   const porta = await portaLivre();
   const contexto = Math.max(ctx || 0, m.ctxProprio || 0, ehGerenciado(m) ? (m.ctxProprio ? 0 : motor.numCtx) : 0);
-  const args = ['-m', m.arquivo, ...(m.mmproj ? ['--mmproj', m.mmproj] : []), '--host', '127.0.0.1', '--port', String(porta), ...argumentosDoMotor(m, contexto), ...separarArgumentos(m.argumentos)];
-  const p = iniciarProcesso(m.servidor, args, { cwd: path.dirname(m.servidor), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+  const strata = m.strata ? comoStrata(m, porta) : null;
+  const args = strata?.args || ['-m', m.arquivo, ...(m.mmproj ? ['--mmproj', m.mmproj] : []), '--host', '127.0.0.1', '--port', String(porta), ...argumentosDoMotor(m, contexto), ...argumentosDoUsuario(m)];
+  const p = iniciarProcesso(m.servidor, args, { cwd: path.dirname(m.servidor), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], ...(strata ? { env: strata.env } : {}) });
   const s = { processo: p, url: null, assinatura: assinatura(m), saida: '', relogio: null, ctx: contexto };
   servidores.set(m.nome, s);
   p.stderr?.on('data', (d) => (s.saida = (s.saida + d).slice(-3000)));
@@ -379,6 +501,7 @@ async function responderComoOllama(m, caminho, corpo = {}, { signal, host } = {}
   if (Number(corpo.options?.num_gpu) === 0 && ehGerenciado(m) && !m.naCpu && !m.embedding) {
     m = doLlamaCpp(`${m.nome}-cpu`) || criarVariante(`${m.nome}-cpu`, m.nome, { num_gpu: 0 }); // eslint-disable-line no-param-reassign
   }
+  m = modoDoPedido(m, corpo); // eslint-disable-line no-param-reassign
   let s;
   try {
     s = await ligar(m, host, Number(corpo.options?.num_ctx) || 0);
@@ -476,4 +599,4 @@ function estado() {
   return modelos.map((m) => ({ ...m, ligado: Boolean(servidores.get(m.nome)?.url) }));
 }
 
-module.exports = { liberarPlaca, definirModelos, definirMotor, motorAtivo, estadoDoMotor, criarVariante, doLlamaCpp, naLista, ligados, responderComoOllama, parar, pararTodos, estado, separarArgumentos, mensagensOpenAI, pedidoOpenAI, capacidadesDe, _paraTestes };
+module.exports = { argumentosDoMotor, aceleracoes, modoDoPedido, semRascunho, liberarPlaca, definirModelos, definirMotor, motorAtivo, estadoDoMotor, criarVariante, doLlamaCpp, naLista, ligados, responderComoOllama, parar, pararTodos, estado, separarArgumentos, mensagensOpenAI, pedidoOpenAI, capacidadesDe, _paraTestes };

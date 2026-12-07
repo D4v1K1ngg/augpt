@@ -1,5 +1,5 @@
 {
-  "gerado": "2026-12-03",
+  "gerado": "2026-12-07",
   "modelos": [
     {
       "id": "qwen3.5:27b",
@@ -17,20 +17,20 @@
         "pensa antes de responder"
       ],
       "resumo": "Para placas de 20 GB ou mais: o maior da família, mais cuidadoso que o 9B, porém mais lento.",
-      "fonte": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF",
-      "bytes": 17668419744,
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-27B-MTP-GGUF",
+      "bytes": 18034380448,
       "arquivos": [
         {
           "arquivo": "Qwen3.5-27B-Q4_K_M.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF/resolve/main/Qwen3.5-27B-Q4_K_M.gguf",
-          "bytes": 16740812704,
-          "sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806"
+          "url": "https://huggingface.co/unsloth/Qwen3.5-27B-MTP-GGUF/resolve/main/Qwen3.5-27B-Q4_K_M.gguf",
+          "bytes": 17106773056,
+          "sha256": "130865c3ef0fd037cbc517021c39eace6b714ac8dc53645bdd2fe7311320b2f7"
         },
         {
           "arquivo": "qwen3.5-27b-visao.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF/resolve/main/mmproj-F16.gguf",
-          "bytes": 927607040,
-          "sha256": "458bc46d8f275866fde5d88c9c554d9d462a6e8e3a028090d9850e17ab6a1217",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-27B-MTP-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 927607392,
+          "sha256": "ab85c565f02880e31c1f773d3c62db6554db75ba7d1548deaec715986bc2a2b0",
           "visao": true
         }
       ]
@@ -51,20 +51,20 @@
         "pensa antes de responder"
       ],
       "resumo": "O modelo em que o AuGPT foi ajustado e medido: a melhor nota nas réguas de pesquisa para placas de 8 a 12 GB.",
-      "fonte": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
-      "bytes": 6598688544,
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF",
+      "bytes": 6786992960,
       "arquivos": [
         {
           "arquivo": "Qwen3.5-9B-Q4_K_M.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
-          "bytes": 5680522464,
-          "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
+          "bytes": 5868826976,
+          "sha256": "e8dd94817e95d6c0939102049d068418269978377b13616c4726235e232841fe"
         },
         {
           "arquivo": "qwen3.5-9b-visao.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/mmproj-F16.gguf",
-          "bytes": 918166080,
-          "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 918165984,
+          "sha256": "5a40d1f771686432172a4981018a0d30d03a5aaf5793a5badd5416573362a232",
           "visao": true
         }
       ]
@@ -85,20 +85,20 @@
         "pensa antes de responder"
       ],
       "resumo": "O mesmo 9B com mais precisão (8 bits): respostas um pouco mais fiéis, para placas de 12 GB ou mais.",
-      "fonte": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
-      "bytes": 10445668128,
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF",
+      "bytes": 10704227136,
       "arquivos": [
         {
           "arquivo": "Qwen3.5-9B-Q8_0.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q8_0.gguf",
-          "bytes": 9527502048,
-          "sha256": "809626574d0cb43d4becfa56169980da2bb448f2299270f7be443cb89d0a6ae4"
+          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF/resolve/main/Qwen3.5-9B-Q8_0.gguf",
+          "bytes": 9786061152,
+          "sha256": "107125cda29dc42d62f5ba8ffac8817d21a9d7bd06c1b35860491a00a170ad4e"
         },
         {
           "arquivo": "qwen3.5-9b-q8_0-visao.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/mmproj-F16.gguf",
-          "bytes": 918166080,
-          "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-9B-MTP-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 918165984,
+          "sha256": "5a40d1f771686432172a4981018a0d30d03a5aaf5793a5badd5416573362a232",
           "visao": true
         }
       ]
@@ -119,20 +119,20 @@
         "pensa antes de responder"
       ],
       "resumo": "Para placas de 4,5 a 8 GB: cabe inteiro e responde rápido (188 tokens/s numa RTX 5070 Ti).",
-      "fonte": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF",
-      "bytes": 3413361504,
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-4B-MTP-GGUF",
+      "bytes": 3507398528,
       "arquivos": [
         {
           "arquivo": "Qwen3.5-4B-Q4_K_M.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
-          "bytes": 2740937888,
-          "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+          "url": "https://huggingface.co/unsloth/Qwen3.5-4B-MTP-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
+          "bytes": 2834975040,
+          "sha256": "3874209241c9a397e2f62cd3f70f80fd2dfbf0dfccb6838416bdb48a714e8630"
         },
         {
           "arquivo": "qwen3.5-4b-visao.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf",
-          "bytes": 672423616,
-          "sha256": "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-4B-MTP-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 672423488,
+          "sha256": "d63b1a847fe9cd52e8e1525008cd33703821299f5a9eae40b2865426208767e7",
           "visao": true
         }
       ]
@@ -152,20 +152,20 @@
         "vê imagens"
       ],
       "resumo": "Para placas de 3 a 4,5 GB ou só o processador com 8 GB de RAM: nos testes teve a nota do 4B na metade do tempo.",
-      "fonte": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF",
-      "bytes": 1949063104,
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-2B-MTP-GGUF",
+      "bytes": 1998078944,
       "arquivos": [
         {
           "arquivo": "Qwen3.5-2B-Q4_K_M.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf",
-          "bytes": 1280835840,
-          "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223"
+          "url": "https://huggingface.co/unsloth/Qwen3.5-2B-MTP-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf",
+          "bytes": 1329851808,
+          "sha256": "18c92228fc1498a02506f64593f7cc8cc02f406f732a217c6ba99ad1254d4f0b"
         },
         {
           "arquivo": "qwen3.5-2b-visao.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/mmproj-F16.gguf",
-          "bytes": 668227264,
-          "sha256": "7035e9cb8d7c6a9681d07eef9a364783e86ea4cd73faab2eabb4f43a101830c7",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-2B-MTP-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 668227136,
+          "sha256": "6385ece50b2c6898e417170867b5a05fb8a0bb1c205f2e7e4e0698e51c0b65c8",
           "visao": true
         }
       ]
@@ -185,20 +185,20 @@
         "vê imagens"
       ],
       "resumo": "O menor: roda em qualquer computador, só com o processador. Qualidade baixa — para PCs muito fracos.",
-      "fonte": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF",
-      "bytes": 737504352,
+      "fonte": "https://huggingface.co/unsloth/Qwen3.5-0.8B-MTP-GGUF",
+      "bytes": 754686080,
       "arquivos": [
         {
           "arquivo": "Qwen3.5-0.8B-Q4_K_M.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
-          "bytes": 532517120,
-          "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"
+          "url": "https://huggingface.co/unsloth/Qwen3.5-0.8B-MTP-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
+          "bytes": 549698976,
+          "sha256": "ac7c9d7a1b3e3695bb3bd50f8ceaa97f9c93e99ccc3d3d1a620301b6dd6d3d86"
         },
         {
           "arquivo": "qwen3.5-0.8b-visao.gguf",
-          "url": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/mmproj-F16.gguf",
-          "bytes": 204987232,
-          "sha256": "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-0.8B-MTP-GGUF/resolve/main/mmproj-F16.gguf",
+          "bytes": 204987104,
+          "sha256": "ea8519d0c6240e465a0265d6912f73d750a17ca7d42150281b778b8b59f05798",
           "visao": true
         }
       ]
@@ -218,7 +218,7 @@
       ],
       "resumo": "O pequeno do Google: rápido (162 tokens/s) e bom com imagens, para placas de 6 a 8 GB.",
       "fonte": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf",
-      "bytes": 6146493536,
+      "bytes": 6224013376,
       "arquivos": [
         {
           "arquivo": "gemma-4-E4B_q4_0-it.gguf",
@@ -232,6 +232,13 @@
           "bytes": 991552256,
           "sha256": "7498a37cb619e55f2fcf87eb931f56e99389ed6d432e4c5c66110694c0d65578",
           "visao": true
+        },
+        {
+          "arquivo": "gemma4-e4b-it-qat-acelerador.gguf",
+          "url": "https://huggingface.co/mradermacher/gemma-4-E4B-it-qat-q4_0-unquantized-assistant-GGUF/resolve/main/gemma-4-E4B-it-qat-q4_0-unquantized-assistant.Q4_K_M.gguf",
+          "bytes": 77519840,
+          "sha256": "84ca182406d4fb7418f373de0a23d062fd1623d61a114609a7b3213552cda2aa",
+          "rascunho": true
         }
       ]
     },
@@ -250,7 +257,7 @@
       ],
       "resumo": "Para placas de 16 GB: escreve mais rápido e com mais fluidez, com nota quase igual à do 9B; acertou 11 de 15 peças 3D.",
       "fonte": "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf",
-      "bytes": 15634191744,
+      "bytes": 15963987328,
       "arquivos": [
         {
           "arquivo": "gemma-4-26B_q4_0-it.gguf",
@@ -264,6 +271,13 @@
           "bytes": 1194828160,
           "sha256": "a359953a076b877db30c31dbbb4c6d93b4a6e017ee5db5784247e4d4c0dd4f3b",
           "visao": true
+        },
+        {
+          "arquivo": "gemma4-26b-a4b-it-qat-acelerador.gguf",
+          "url": "https://huggingface.co/mradermacher/gemma-4-26B-A4B-it-qat-q4_0-unquantized-assistant-GGUF/resolve/main/gemma-4-26B-A4B-it-qat-q4_0-unquantized-assistant.Q4_K_M.gguf",
+          "bytes": 329795584,
+          "sha256": "b4ee308edc095cba54a47e15a2113d83d451253593c5cceede27a31ccf6c91a3",
+          "rascunho": true
         }
       ]
     },

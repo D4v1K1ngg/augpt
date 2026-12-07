@@ -245,6 +245,14 @@ class Voz {
     }
   }
 
+  /** Tira o modelo da memória (07/12: fora do Jarvis, a voz não fica carregada); a próxima fala carrega de novo. */
+  async liberar() {
+    const s = this.sessao;
+    this.sessao = null;
+    this.estilos.clear();
+    await s?.release?.().catch(() => {});
+  }
+
   /** Carrega o modelo uma vez (~0,5 s com ele no disco). */
   async carregar() {
     if (this.sessao) return;

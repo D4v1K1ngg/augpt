@@ -80,7 +80,7 @@ module.exports = [
       return [
         ...Object.entries(dentro).map(([q, esperado]) => p(q) === esperado || `${q} → ${p(q)}`),
         ...fora.map((q) => p(q) === null || `fora: ${q} → ${p(q)}`),
-        rotas.escolherRota({ objetivo: 'quanto está a rtx 5080?', conversa: [] })?.rota.id === 'compras' || 'a rota',
+        rotas.escolherRota({ objetivo: 'quanto está a rtx 5080?', conversa: [] }) === null && rotas.reconhecida({ objetivo: 'quanto está a rtx 5080?', conversa: [] })?.rota?.id === 'compras' || 'a rota (07/12: ferramenta — o modelo escolhe, o código é a reserva)',
       ];
     },
   },
@@ -120,6 +120,20 @@ module.exports = [
       ];
       fs.rmSync(dir, { recursive: true, force: true });
       return resultado;
+    },
+  },
+  {
+    nome: 'preços como ferramenta (07/12): as ofertas exatas do cartão vão em linhas para o modelo (loja, preço, usado, suspeito); oferta de outro modelo e cartão quebrado ficam de fora',
+    tipo: 'unidade',
+    executar() {
+      const { ofertasParaOModelo } = require('../../src/agent/nucleo');
+      const bloco = { ofertas: [{ loja: 'KaBuM!', preco: 7999.9, nome: 'RTX 5080 Gainward', exato: true }, { loja: 'Zoom', preco: 2100, nome: 'RTX 5080 X', exato: true, suspeito: true }, { loja: 'Zoom', preco: 5000, nome: 'RTX 5070', exato: false }] };
+      const t = ofertasParaOModelo('```compras\n' + JSON.stringify(bloco) + '\n```');
+      return [
+        /KaBuM!: R\$ 7\.999,9 — RTX 5080 Gainward/.test(t) || t,
+        /suspeito/.test(t) && !/RTX 5070/.test(t) || t,
+        ofertasParaOModelo('```compras\n{quebrado\n```') === '' || 'cartão quebrado',
+      ];
     },
   },
 ];

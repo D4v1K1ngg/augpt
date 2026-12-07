@@ -185,7 +185,7 @@ const DEFAULTS = {
   // 28/10: num pedido falado, a voz narra a pesquisa ("achei…", "esse outro…", "ainda analisando")
   narrarPesquisa: true,
   // 31/10: a pesquisa narrada também no chat, por escrito (renderer/narracao-chat.js)
-  narrarNoChat: true,
+  narrarNoChat: false, // 07/12 (Davi): desligada — ela mantinha um modelo no processador
   // 1/11: as ondas da tela inicial — 'auto' segue o "Efeitos de animação" do Windows; 'animado' ou 'parado'
   ondasInicio: 'auto',
   // 26/11: o efeito de escrita no chat (renderer/efeitos-escrita.js): 'nenhum' = o texto aparece como chega;
@@ -207,6 +207,8 @@ const DEFAULTS = {
   // 25/10: "Ei GPT" (o microfone fica aberto ouvindo a chamada; desligado por padrão) e a correção
   // do texto falado pelo modelo (ortografia e palavras ouvidas errado) antes de enviar
   ouvirChamada: false,
+  // 07/12: a aceleração de cada modelo do motor próprio ({ nome: true|false }); sem escolha, vale o padrão do motor
+  aceleracao: {},
   ditadoCorrigir: true,
   // o modelo da escuta ('small', 190 MB, mais certo no português; 'base', 60 MB, mais leve), o que o
   // treino da voz aprendeu (como o Whisper escreve o seu "Ei GPT") e o limite de fala medido nele

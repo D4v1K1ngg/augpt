@@ -31,7 +31,8 @@ function baixados(pasta) {
     .map((m) => {
       const dir = pastaDoModelo(pasta, m.id);
       const visao = m.arquivos.find((a) => a.visao);
-      return { nome: m.id, arquivo: path.join(dir, m.arquivos.find((a) => !a.visao).arquivo), mmproj: visao ? path.join(dir, visao.arquivo) : '', parametros: m.parametros || {}, origem: 'catalogo' };
+      const rascunho = m.arquivos.find((a) => a.rascunho); // o drafter do Gemma 4 (07/12): vem junto no download
+      return { nome: m.id, arquivo: path.join(dir, m.arquivos.find((a) => !a.visao && !a.rascunho).arquivo), mmproj: visao ? path.join(dir, visao.arquivo) : '', rascunho: rascunho ? path.join(dir, rascunho.arquivo) : '', parametros: m.parametros || {}, origem: 'catalogo' };
     });
 }
 
@@ -45,7 +46,7 @@ async function baixar(id, pasta, { buscar = (...a) => fetch(...a), emitir = () =
   for (const a of m.arquivos) {
     const destino = path.join(dir, a.arquivo);
     if (pronto(destino, a.bytes)) continue;
-    await baixarConferindo(a.url, destino, { sha256: a.sha256, buscar, emitir, rotulo: a.visao ? `a visão do ${m.nome}` : `o ${m.nome}`, total: a.bytes });
+    await baixarConferindo(a.url, destino, { sha256: a.sha256, buscar, emitir, rotulo: a.visao ? `a visão do ${m.nome}` : a.rascunho ? `o acelerador do ${m.nome}` : `o ${m.nome}`, total: a.bytes });
   }
   return baixados(pasta).find((x) => x.nome === id);
 }

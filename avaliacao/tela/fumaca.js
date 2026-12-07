@@ -33,15 +33,22 @@ if (process.env.FUMACA_HOST) cfg.host = process.env.FUMACA_HOST;
 // FUMACA_MODELO=qwen3.5:9b: testa com outro modelo (e confere a calibração da placa)
 if (process.env.FUMACA_MODELO) cfg.model = process.env.FUMACA_MODELO;
 delete cfg.calibracaoGpu; // a cópia calibra do zero
+// motor próprio (07/12): a cópia não tem os componentes — usa o llama-server do app de verdade
+if (!cfg.llamaServer) cfg.llamaServer = ['llamacpp', 'reranker'].map((c) => path.join(appData, 'AuGPT', 'componentes', c, 'bin', 'llama-server.exe')).find((p) => fs.existsSync(p));
 fs.mkdirSync(cfg.workspace, { recursive: true });
 fs.writeFileSync(path.join(dados, 'config.json'), JSON.stringify(cfg, null, 2));
 
 const PERGUNTAS = [
   { pedido: 'o que você pode fazer?', rota: 'utilitarios', confere: (t) => /Utilitários/.test(t) },
-  { pedido: 'quanto espaço livre meu pc tem?', rota: 'consultar_pc', confere: (t) => /Espaço nas unidades/.test(t) },
+  // 19/11: a leitura do PC é ferramenta — o modelo escreve a resposta com os dados (a rota gravada é a da pesquisa)
+  { pedido: 'quanto espaço livre meu pc tem?', rota: 'pesquisa', confere: (t) => /\d+[.,]?\d*\s*(GB|TB)/i.test(t) && /livre/i.test(t) },
   // memória pelo chat (22/10): guarda, e uma conversa NOVA (sem o histórico) já sabe
   { pedido: 'lembre que meu nome é Zé Teste', rota: 'memoria', confere: (t) => /Anotado ✓/.test(t) },
   { pedido: 'qual é o meu nome?', rota: 'pesquisa', confere: (t) => /Zé Teste/.test(t), novaConversa: true },
+  // 07/12 (Davi: "eu pedi para ele baixar um video e ele nao fez"): com o link, o pedido ia para o navegador
+  { pedido: "baixa esse video 'https://www.youtube.com/watch?v=WjF8vM8jEjI&t=316s'", rota: 'baixar_midia', confere: (t) => /v[ií]deo|yt-dlp/i.test(t), novaConversa: true },
+  // 07/12: preços nas lojas como ferramenta — o cartão das lojas e o texto do modelo, sem pesquisa na web
+  ...(comPesquisa ? [{ pedido: 'quanto está a rtx 5080?', rota: 'pesquisa', confere: (t) => /R\$\s?\d/.test(t) && /Menor preço/.test(t), mostrar: true }] : []),
   ...(comPesquisa ? [{ pedido: 'qual a população atual de Vitória-ES?', rota: 'pesquisa', confere: (t) => /habitantes/i.test(t), raciocinio: true }] : []),
 ];
 
@@ -130,7 +137,8 @@ const conferir = (ok, msg) => {
     while (Date.now() - t0 < 5 * 60 * 1000 && (await js("document.getElementById('btnEnviarAgente').classList.contains('parando')"))) await esperar(1500);
     const texto = await js(`${ultimo}.querySelector('.resposta').innerText`);
     if (process.env.FUMACA_DEBUG) console.log('   [debug]', await js("document.querySelectorAll('#viewAgente .msg.turno').length"), JSON.stringify(String(texto).slice(0, 200)), await js("document.getElementById('agenteMensagens').innerText.slice(0, 300)"));
-    conferir(p.confere(texto || ''), `a resposta saiu (${Math.round((Date.now() - t0) / 1000)} s)`);
+    if (p.mostrar) console.log('   texto do modelo (fim):', String(texto || '').replace(/\s+/g, ' ').slice(-500));
+    conferir(p.confere(texto || ""),`a resposta saiu (${Math.round((Date.now() - t0) / 1000)} s)${p.confere(texto || "") ? "" : ` — veio: ${String(texto || "").replace(/\s+/g, " ").slice(0, 300)}`}`);
     if (p.raciocinio) {
       conferir((await js(`${ultimo}.querySelectorAll('.atividade-etapas li').length`)) >= 2, 'o cartão "Atividade do agente" mostra as etapas');
       conferir((await js(`${ultimo}.querySelectorAll('.trilha .no').length`)) === (await js(`[...${ultimo}.querySelectorAll('.trilha .no')].filter((n) => n.querySelector('.cartao')).length`)), 'a trilha do raciocínio não tem passo vazio');

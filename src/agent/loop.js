@@ -1671,7 +1671,10 @@ class Agent extends EventEmitter {
     const regraDoPedido = tipoDoPedido(anexadas ? anexadas.pedido : objetivo);
     // o PDF anexado que é boleto (31/10): vai pelo núcleo, onde a rota do boleto responde (os outros PDFs, o agente lê)
     const ehBoleto = Boolean(require('./boleto-no-chat').pedidoDeBoleto(objetivo, { workspace: this.config.workspace }));
-    if (this.config.nucleoDePesquisa === true && !this.skillForcada && !tarefaAnterior && (ehBoleto || (!['local', 'site', 'tela'].includes(regraDoPedido.tipo) && !regraDoPedido.arquivoDeSaida))) {
+    // 07/12 (Davi: "eu pedi para ele baixar um video e ele nao fez"): "baixa esse vídeo <link>" caía na regra do site
+    // (o link + "baixa") e ia para o navegador; o download é uma rota do núcleo (midia-no-chat.js)
+    const ehDownload = Boolean(require('./midia-no-chat').pedidoDeMidia(objetivo));
+    if (this.config.nucleoDePesquisa === true && !this.skillForcada && !tarefaAnterior && (ehBoleto || ehDownload || (!['local', 'site', 'tela'].includes(regraDoPedido.tipo) && !regraDoPedido.arquivoDeSaida))) {
       const pronta = await this.responderPeloNucleo({ objetivo: anexadas ? anexadas.pedido : objetivo, conversa, imagens: anexadas?.arquivos || [] });
       if (pronta !== null) return pronta;
     }

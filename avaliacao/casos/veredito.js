@@ -25,7 +25,7 @@ module.exports = [
         [['Qual o melhor fone intra auricular para pubg?', 'fone'], ['Simgot EM6L ou Truthear Hexa para PUBG?', 'Simgot EM6L'], ['vale a pena a RTX 5070 Ti ou esperar a 5080?', 'RTX 5070 Ti'], ['me recomende um fone bom para pubg', 'fone'], ['compare o EM6L com o Hexa, qual é bom?', 'Simgot EM6L']].every(([q, s]) => a(q, s) === null) || 'escolher entre vários continua recomendação',
         a('o fone é bom para pubg?', '') === null || 'sem o nome do produto, não é veredito',
         /não monte uma lista de opções nem cartões "#### N\."/.test(formato) && /### 👍 O que elogiam/.test(formato) && /### 👎 O que criticam/.test(formato) && /nunca como prova de que é bom para o uso/.test(formato) || formato,
-        /content: avaliado && usadas\.length \? `\$\{pergunta\}\$\{formatoDoVeredito\(avaliado\)\}/.test(ler('src/agent/nucleo/index.js')) || 'o veredito vem antes do formato de recomendação',
+        /: avaliado && usadas\.length \? `\$\{pergunta\}\$\{formatoDoVeredito\(avaliado\)\}/.test(ler('src/agent/nucleo/index.js')) || 'o veredito vem antes do formato de recomendação',
         /\(pedePreco \|\| r\.avaliado\)/.test(ler('src/agent/loop-nucleo.js')) || 'o preço de hoje do produto avaliado',
       ];
     },

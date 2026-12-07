@@ -1912,3 +1912,14 @@ body.buscando-ajustes .ajustes-painel .pagina-topo h1 { font-size: 15px; }
 .ajustes-busca-vazia { margin: 24px 4px; color: var(--muted); }
 /* nome de modelo comprido (llamacpp:5265a4c1…) não vaza do cartão */
 .dom-item .dom-nome { min-width: 0; overflow-wrap: anywhere; }
+
+/* a aceleração de cada modelo (07/12): a chave ao lado do nome, em Ajustes → Modelos → Instalados */
+.dom-item .acelerar { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--texto-2, inherit); white-space: nowrap; cursor: pointer; }
+/* 07/12 (Davi): a "Atividade do agente" sai da tela — o cartão só aparece quando o agente precisa da pessoa
+ * (aprovação, pergunta); no lugar, o raciocínio do próprio modelo */
+.msg .atividade:not(.atencao) { display: none; }
+.pensamento-nativo { margin: 6px 0 10px; font-size: 13px; color: var(--texto-2, #9a9a9a); }
+.pensamento-nativo > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; opacity: .85; }
+.pensamento-nativo > summary::before { content: '›'; transition: transform .15s; display: inline-block; }
+.pensamento-nativo[open] > summary::before { transform: rotate(90deg); }
+.pensamento-nativo .pn-texto { white-space: pre-wrap; max-height: 260px; overflow-y: auto; margin-top: 6px; padding: 8px 12px; border-left: 2px solid var(--borda, #444); line-height: 1.5; }

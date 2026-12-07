@@ -109,7 +109,7 @@ module.exports = [
         return [
           versao.online === true && /llama\.cpp/.test(versao.version) || JSON.stringify(versao),
           ['qwen3.5:9b', 'nomic-embed-text', 'tev1-cpu'].every((n) => lista.includes(n)) && !lista.includes('embeddinggemma:300m') || lista.join(),
-          /--fit on --fit-target 256 --no-mmproj-offload -c 16384 --jinja/.test(args('bb')) && /--mmproj/.test(args('bb')) || args('bb'),
+          /--fit on --fit-target 256 --load-mode dio --no-mmproj-offload -c 16384 --jinja/.test(args('bb')) && /--mmproj/.test(args('bb')) || args('bb'),
           /--embedding -c 8192 -b 4096 -ub 4096/.test(args('gg')) || args('gg'),
           // o contexto: o maior entre o do modelo (2050 no Tev1) e o que o pedido pede
           / -ngl 0 /.test(` ${args('dd')} `) && Number(/-c (\d+)/.exec(args('dd'))?.[1]) >= 2050 || args('dd'),
@@ -263,3 +263,145 @@ module.exports = [
     },
   },
 ];
+module.exports.push({
+  nome: 'motor: aceleração por modelo — n-gramas no gpt-oss, no coder e nos deepseek-r1; MTP quando o arquivo traz a camada (qwen3.6 35B desligado por padrão); o drafter do Gemma (do catálogo ou ao lado do Ollama); a escolha nos Ajustes vale sobre o padrão',
+  tipo: 'unidade',
+  executar() {
+    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'acel-'));
+    const comMtp = path.join(raiz, 'com-mtp.gguf');
+    const semMtp = path.join(raiz, 'sem-mtp.gguf');
+    fs.writeFileSync(comMtp, 'GGUF....qwen35.nextn_predict_layers....');
+    fs.writeFileSync(semMtp, 'GGUF....qwen35.block_count....');
+    const blob = path.join(raiz, 'models', 'blobs', 'sha256-x');
+    fs.mkdirSync(path.join(raiz, 'modelos-gguf', 'gemma4-mtp'), { recursive: true });
+    fs.writeFileSync(path.join(raiz, 'modelos-gguf', 'gemma4-mtp', 'gemma4-12b-mtp-Q8_0.gguf'), '');
+    const drafter = path.join(raiz, 'acelerador.gguf');
+    fs.writeFileSync(drafter, '');
+    const args = (nome, extra = {}) => llamacpp.argumentosDoMotor({ nome, gerenciado: true, origem: 'ollama', ...extra }, 9216).join(' ');
+    try {
+      const r = [
+        ...['gpt-oss:20b', 'qwen2.5-coder:7b', 'deepseek-r1:8b'].map((n) => /--jinja --spec-type ngram-mod$/.test(args(n)) || args(n)),
+        /--spec-type draft-mtp --spec-draft-n-max 2$/.test(args('qwen3.8:27b', { arquivo: comMtp })) || args('qwen3.8:27b', { arquivo: comMtp }),
+        /--spec-draft-n-max 6$/.test(args('qwen3.5:9b-q8_0', { arquivo: comMtp })) || 'Qwen 3.5 com 6 de rascunho',
+        !/spec-type/.test(args('qwen3.5:9b', { arquivo: semMtp })) || 'sem a camada, sem MTP',
+        !/spec-type/.test(args('qwen3.6:35b-a3b', { arquivo: comMtp })) || 'qwen3.6 35B desligado por padrão',
+        /--model-draft \S+gemma4-12b-mtp-Q8_0\.gguf$/.test(args('gemma4:12b-it-q8_0', { arquivo: blob })) || args('gemma4:12b-it-q8_0', { arquivo: blob }),
+        !/spec-type/.test(args('gemma4:e4b-it-qat', { arquivo: blob })) || 'Gemma sem o drafter ao lado',
+        /--model-draft \S+acelerador\.gguf$/.test(args('gemma4:26b-a4b-it-qat', { origem: 'catalogo', arquivo: path.join(raiz, 'g.gguf'), rascunho: drafter })) || 'drafter do catálogo',
+        !/spec-type/.test(args('embeddinggemma:300m', { embedding: true })) || 'embedding',
+      ];
+      // a escolha da pessoa: desliga o do gpt-oss e liga o do qwen3.6
+      llamacpp.definirMotor({ ativo: false, aceleracao: { 'gpt-oss:20b': false, 'qwen3.6:35b-a3b': true } });
+      r.push(!/spec-type/.test(args('gpt-oss:20b')) || 'gpt-oss desligado pela pessoa');
+      r.push(/draft-mtp/.test(args('qwen3.6:35b-a3b', { arquivo: comMtp })) || 'qwen3.6 ligado pela pessoa');
+      return r;
+    } finally {
+      llamacpp.definirMotor({ ativo: false, aceleracao: {} });
+      fs.rmSync(raiz, { recursive: true, force: true });
+    }
+  },
+});
+module.exports.push({
+  nome: 'motor: a lista da aceleração para os Ajustes — cada modelo que aceita, o tipo, o padrão e se está ligada',
+  tipo: 'unidade',
+  executar() {
+    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'acel-lista-'));
+    const comMtp = path.join(raiz, 'q.gguf');
+    fs.writeFileSync(comMtp, 'nextn_predict_layers');
+    try {
+      llamacpp.definirModelos([]);
+      llamacpp.definirMotor({ ativo: true, exe: 'x', numCtx: 8192, aceleracao: { 'qwen3.8:27b': false }, importados: [
+        { nome: 'gpt-oss:20b', arquivo: path.join(raiz, 'o.gguf') },
+        { nome: 'qwen3.8:27b', arquivo: comMtp },
+        { nome: 'qwen2.5:14b', arquivo: path.join(raiz, 'sem.gguf') },
+        { nome: 'nomic-embed-text', arquivo: comMtp },
+      ] });
+      const l = llamacpp.aceleracoes();
+      return [
+        JSON.stringify(l) === JSON.stringify([{ nome: 'gpt-oss:20b', tipo: 'ngram', padrao: true, ligada: true }, { nome: 'qwen3.8:27b', tipo: 'mtp', padrao: true, ligada: false }]) || JSON.stringify(l),
+      ];
+    } finally {
+      llamacpp.definirMotor({ ativo: false, exe: '', importados: [], aceleracao: {} });
+      fs.rmSync(raiz, { recursive: true, force: true });
+    }
+  },
+});
+module.exports.push({
+  nome: 'motor: modelo pelo Strata ({ nome, strata: "<launch>.json" }) liga com o Python do Strata Terminal em "strata serve --profile … --port N" (o Qwen 4: 38 → ~150 tok/s, mesma nota) e responde como os outros',
+  tipo: 'unidade',
+  async executar() {
+    const os = require('os');
+    const perfil = path.join(os.tmpdir(), `strata-teste-${process.pid}.json`);
+    fs.writeFileSync(perfil, '{}');
+    const antes = process.env.LOCALAPPDATA;
+    process.env.LOCALAPPDATA = path.join(os.tmpdir(), `strata-local-${process.pid}`);
+    const py = path.join(process.env.LOCALAPPDATA, 'Strata', 'terminal', 'current', 'python', 'python.exe');
+    fs.mkdirSync(path.dirname(py), { recursive: true });
+    fs.writeFileSync(py, '');
+    const { iniciados } = falso();
+    try {
+      llamacpp.definirModelos([{ nome: 'qwen4:35b-a3b', strata: perfil }]);
+      const r = await ollama.chat({ host: 'http://127.0.0.1:1', model: 'qwen4:35b-a3b', messages: [{ role: 'user', content: 'oi' }], numPredict: 20 });
+      const i = iniciados.at(-1) || { args: [] };
+      const a = i.args.join(' ');
+      return [
+        i.exe === py || i.exe,
+        /strata\.py serve --profile \S+strata-teste-\d+\.json --host 127\.0\.0\.1 --port \d+$/.test(a) || a,
+        !/ -m /.test(` ${a} `) || 'sem o -m do llama-server',
+        /ok/.test(r?.content || r?.message?.content || '') || JSON.stringify(r).slice(0, 200),
+      ];
+    } finally {
+      llamacpp.pararTodos();
+      llamacpp.definirModelos([]);
+      process.env.LOCALAPPDATA = antes;
+    }
+  },
+});
+module.exports.push({
+  nome: 'motor: modelo com leitor de imagens e rascunho liga em um modo por vez — texto com o MTP e sem o mmproj; com imagem, o mmproj sem o rascunho (o llama.cpp trava ou perde o ganho com os dois)',
+  tipo: 'unidade',
+  executar() {
+    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'modo-'));
+    const blob = path.join(raiz, 'models', 'blobs', 'sha256-x');
+    fs.mkdirSync(path.join(raiz, 'modelos-gguf', 'gemma4-mtp'), { recursive: true });
+    fs.writeFileSync(path.join(raiz, 'modelos-gguf', 'gemma4-mtp', 'gemma4-e4b-qat-mtp-Q8_0.gguf'), '');
+    const gemma = { nome: 'gemma4:e4b-it-qat', gerenciado: true, origem: 'ollama', arquivo: blob, mmproj: 'visao.gguf' };
+    const texto = { messages: [{ role: 'user', content: 'oi' }] };
+    const imagem = { messages: [{ role: 'user', content: 'o que é?', images: ['AAAA'] }] };
+    const gT = llamacpp.modoDoPedido(gemma, texto);
+    const gI = llamacpp.modoDoPedido(gemma, imagem);
+    const args = (m) => llamacpp.argumentosDoMotor(m, 8192).join(' ');
+    const manual = { nome: 'qwen3.5:9b-q8_0', mmproj: 'mm.gguf', argumentos: '-c 16384 --jinja --spec-type draft-mtp --spec-draft-n-max 6' };
+    const mT = llamacpp.modoDoPedido(manual, texto);
+    const semVisaoNemRascunho = { nome: 'qwen2.5:14b', gerenciado: true, arquivo: blob, mmproj: 'visao.gguf' };
+    const r = [
+      (gT.mmproj === '' && /--spec-type draft-mtp --model-draft/.test(args(gT))) || `texto: ${gT.mmproj} | ${args(gT)}`,
+      (gI.mmproj === 'visao.gguf' && !/spec-type/.test(args(gI))) || `imagem: ${args(gI)}`,
+      mT.mmproj === '' || 'manual com rascunho no texto fica sem o mmproj',
+      llamacpp.modoDoPedido(manual, imagem) === manual || 'manual com imagem fica igual',
+      llamacpp.semRascunho(['-c', '16384', '--jinja', '--spec-type', 'draft-mtp', '--spec-draft-n-max', '6', '--model-draft', 'x.gguf', '--fit', 'on']).join(' ') === '-c 16384 --jinja --fit on' || 'semRascunho',
+      llamacpp.modoDoPedido(semVisaoNemRascunho, texto) === semVisaoNemRascunho || 'sem rascunho não troca',
+    ];
+    fs.rmSync(raiz, { recursive: true, force: true });
+    return r;
+  },
+});
+module.exports.push({
+  nome: 'motor: a lista mostra o mesmo arquivo do Ollama uma vez só (llama3.1 e llama3.1:8b) e esconde as cópias sem nome "llamacpp:<sha256>"; o mesmo arquivo com outros parâmetros (o Tev1 da CPU) continua',
+  tipo: 'unidade',
+  executar() {
+    const sha = 'a'.repeat(64);
+    llamacpp.definirModelos([]);
+    llamacpp.definirMotor({ ativo: true, exe: 'x', numCtx: 8192, importados: [
+      { nome: 'llama3.1', arquivo: 'F:/blobs/l31' },
+      { nome: 'llama3.1:8b', arquivo: 'F:/blobs/l31' },
+      { nome: `llamacpp:${sha}`, arquivo: 'F:/blobs/outro' },
+      { nome: 'tev1', arquivo: 'F:/blobs/tev' },
+      { nome: 'tev1-cpu', arquivo: 'F:/blobs/tev', parametros: { num_gpu: 0 } },
+    ] });
+    const nomes = llamacpp.naLista().map((m) => m.name).filter((n) => ['llama3.1', 'llama3.1:8b', 'tev1', 'tev1-cpu'].includes(n) || n.startsWith('llamacpp:')).join(',');
+    const ainda = Boolean(llamacpp.doLlamaCpp('llama3.1:8b'));
+    llamacpp.definirMotor({ ativo: false, exe: '', importados: [] });
+    return [nomes === 'llama3.1,tev1,tev1-cpu' || nomes, ainda || 'llama3.1:8b continua funcionando pelo nome'];
+  },
+});

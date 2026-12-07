@@ -272,9 +272,30 @@ const manipuladores = {
     rolar(el.aRolagem, true);
   },
 
+  // o raciocínio do próprio modelo (07/12): aberto enquanto ele pensa; recolhe quando a resposta começa
+  'pensamento-vivo'({ texto, bloco }) {
+    const t = agente.turno;
+    const caixa = t?.pensamentoNativo;
+    if (!caixa || !texto) return;
+    if (caixa.hidden) {
+      caixa.hidden = false;
+      caixa.open = true;
+      t.pensouDesde = Date.now();
+    }
+    const alvo = caixa.querySelector('.pn-texto');
+    alvo.textContent = (alvo.textContent + (bloco && alvo.textContent ? '\n\n' : '') + texto).slice(-20000);
+    alvo.scrollTop = alvo.scrollHeight;
+    rolar(el.aRolagem);
+  },
+
   'resposta-token'({ pedaco }) {
     const t = agente.turno;
     if (!t) return;
+    if (t.pensamentoNativo && !t.pensamentoNativo.hidden && t.pensouDesde) {
+      t.pensamentoNativo.open = false;
+      t.pensamentoNativo.querySelector('.pn-rotulo').textContent = tr('Pensou por {s} s', { s: Math.max(1, Math.round((Date.now() - t.pensouDesde) / 1000)) });
+      t.pensouDesde = 0;
+    }
     t.buffer = (t.buffer || '') + pedaco;
     t.resposta.classList.remove('provisoria'); // o texto de verdade substitui o resultado parcial
     t.resposta.innerHTML = `${window.md.render(t.buffer)}<span class="cursor"></span>`;

@@ -162,6 +162,8 @@ const ROTAS = [
     // "quanto está a RTX 5080?", "preço do PS5 Slim", "onde comprar o G Pro X Superlight 2" (24/10):
     // as ofertas de Zoom, Buscapé, KaBuM! e Americanas num cartão; sem o produto exato, a pesquisa responde
     id: 'compras',
+    // 07/12 (Davi: "Sim, transforme"): ferramenta — os cartões das lojas ficam, o modelo escreve o texto com as ofertas
+    peloModelo: true,
     detecta: ({ objetivo }) => compras.pedidoDeCompras(objetivo),
     intencao: (objetivo) => compras.intencaoDeCompras(objetivo),
     // pela ação (26/10): a pergunta reescrita pelo entendimento ("quanto está a Asus ROG Astral RTX 5080

@@ -23,7 +23,7 @@ module.exports = [
       const respostas = 'Minhas respostas: 1. Você já possui um DAC (dongle) externo ou está disposto a comprar um para melhorar o som do Supermix 4? — tenho uma sound blaster g6';
       const busca = (q) => nucleo.lerEntendimento(JSON.stringify({ precisa_buscar: false }), q).precisaBuscar;
       return [
-        /\(!PERGUNTA_ABERTA\.test\(String\(pergunta \|\| ''\)\) && !PEDE_GUIA\.test\(String\(pergunta \|\| ''\)\) && !ent\.produto\) \|\| COMO_ESTA\.test/.test(fonte) || 'guia e produto pesquisam com os dados do PC',
+        /\(!PERGUNTA_ABERTA\.test\(String\(pergunta \|\| ''\)\) && !PEDE_GUIA\.test\(String\(pergunta \|\| ''\)\) && \(!ent\.produto \|\| ent\.acao === 'compras'\)\) \|\| COMO_ESTA\.test/.test(fonte) || 'guia e produto pesquisam com os dados do PC',
         !rotas.escolherRota({ objetivo: questaoDeRedes, conversa: [] }) || 'questão de prova não é ajuste de rede',
         !rotas.escolherRota({ objetivo: respostas, conversa: [] }) || '"Minhas respostas" não é consultar o PC',
         ['Quais as melhores táticas para vencer partidas de PUBG no PC?', 'qual o melhor fone para se jogar pubg de pc ?', 'O que caracteriza uma linguagem como decidível na teoria da computação?'].every(busca) || 'o entendimento manda pesquisar, mesmo com precisa_buscar false',

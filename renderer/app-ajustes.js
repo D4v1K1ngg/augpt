@@ -585,6 +585,10 @@ function pintarPrimeiroUso(d) {
   if (pronto) return;
 
   const passos = ['puInstalar', 'puLigar', 'puModelo'];
+  // motor próprio (07/12): sem os passos do Ollama — só o modelo, escolhido no catálogo de Ajustes → Modelos
+  $('puInstalar').hidden = $('puLigar').hidden = Boolean(d.motorProprio);
+  const intro = painel.querySelector('.pu-intro');
+  if (intro) intro.textContent = d.motorProprio ? tr('O AuGPT roda a inteligência artificial no seu próprio computador. Falta só um modelo:') : tr('O AuGPT usa o Ollama pra rodar a inteligência artificial no seu próprio computador. Falta pouco:');
   const atual = ['sem-ollama', d.etapa === 'remoto-desligado' ? 'remoto-desligado' : 'ollama-desligado', 'sem-modelo'].indexOf(d.etapa);
   passos.forEach((id, i) => {
     const li = $(id);
@@ -610,6 +614,11 @@ function pintarPrimeiroUso(d) {
       <button class="btn-primario" data-pu="ligar">Ligar o Ollama</button>
       <button class="btn-secundario" data-pu="verificar">Verificar de novo</button>
       <p class="pu-dica">O Ollama está instalado, mas não está rodando. Você também pode abri-lo pelo menu Iniciar.</p>`;
+  } else if (d.motorProprio) {
+    acoes.innerHTML = `
+      <button class="btn-primario" data-pu="outro-modelo">${esc(tr('Escolher um modelo'))}</button>
+      <button class="btn-secundario" data-pu="verificar">${esc(tr('Verificar de novo'))}</button>
+      <p class="pu-dica">${esc(tr('Abre Ajustes → Modelos, com o catálogo de modelos para baixar.'))}</p>`;
   } else {
     const r = d.recomendado;
     const memoria = d.ramTotalGB ? ` (${emGB(Math.round(d.ramTotalGB))} de memória)` : '';
@@ -1184,8 +1193,9 @@ manipuladores['ditado-progresso'] = ({ texto }) => {
 async function carregarModelosEComponentes() {
   carregarLlama();
   api.atualizacao.verificar().then((r) => ((atualizacao = r), pintarAtualizacao()));
-  const [v, c] = await Promise.all([api.boasVindas.verificar().catch(() => null), api.componentes.estado().catch(() => null)]);
+  const [v, c, acel] = await Promise.all([api.boasVindas.verificar().catch(() => null), api.componentes.estado().catch(() => null), api.llamacpp.aceleracoes?.().catch(() => []) ?? []]);
   verificacao = v;
+  aceleracoesDosModelos = acel || [];
   componentes = c;
   pintarSugestoesModelos();
   pintarModelosInstalados();
@@ -1214,6 +1224,15 @@ function pintarSugestoesModelos() {
   $('bmTitulo').textContent = `Recomendado para este computador: ${r.principal.rotulo} — ${r.principal.motivo}`;
 }
 
+// a aceleração de cada modelo (07/12, Davi: "possam ser escolhidos pelos usuários"): MTP, drafter do Gemma ou n-gramas
+let aceleracoesDosModelos = [];
+const NOME_DA_ACELERACAO = { mtp: 'MTP', drafter: 'MTP com drafter', ngram: 'n-gramas' };
+function chaveDaAceleracao(nome) {
+  const a = aceleracoesDosModelos.find((x) => x.nome === nome || `${x.nome}:latest` === nome);
+  if (!a) return '';
+  const dica = a.tipo === 'ngram' ? 'adianta o texto que se repete, como ao editar código' : 'escreve vários tokens de uma vez';
+  return `<label class="acelerar" title="${esc(dica)}"><input type="checkbox" data-acelerar="${esc(a.nome)}"${a.ligada ? ' checked' : ''} /> Acelerar · ${esc(NOME_DA_ACELERACAO[a.tipo] || a.tipo)}</label>`;
+}
 function pintarModelosInstalados() {
   $('motorPasta').textContent = verificacao?.motor ? `${verificacao.motor.pasta}${verificacao.motor.livreGB != null ? ` · ${String(verificacao.motor.livreGB).replace('.', ',')} GB livres` : ''}` : 'só com o llama.cpp';
   $('btnMotorPasta').disabled = !verificacao?.motor;
@@ -1224,11 +1243,18 @@ function pintarModelosInstalados() {
     ? nomes
         .map((n) => {
           const papel = n === config.model ? 'principal' : n === embed || n === `${embed}:latest` ? 'embedding' : '';
-          return `<div class="dom-item"><span class="dom-nome"><b>${esc(n)}</b>${papel ? ` <small>· ${papel}</small>` : ''}</span>${verificacao?.motor ? '' : `<button class="btn-linha" data-atualizar="${esc(n)}">Atualizar</button>`}</div>`;
+          return `<div class="dom-item"><span class="dom-nome"><b>${esc(n)}</b>${papel ? ` <small>· ${papel}</small>` : ''}</span>${verificacao?.motor ? chaveDaAceleracao(n) : `<button class="btn-linha" data-atualizar="${esc(n)}">Atualizar</button>`}</div>`;
         })
         .join('')
     : `<p class="dica">${verificacao?.ollama?.online === false && !verificacao?.motor ? 'O Ollama está desligado — ligue-o para ver os modelos.' : 'Nenhum modelo instalado.'}</p>`;
 }
+
+$('modelosInstalados').addEventListener('change', async (e) => {
+  const nome = e.target?.dataset?.acelerar;
+  if (!nome) return;
+  config = await api.config.set({ aceleracao: { ...(config.aceleracao || {}), [nome]: e.target.checked } });
+  aceleracoesDosModelos = (await api.llamacpp.aceleracoes?.().catch(() => null)) || aceleracoesDosModelos;
+});
 
 function pintarComponentes() {
   const o = componentes?.ollama || {};

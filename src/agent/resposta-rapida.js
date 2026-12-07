@@ -382,6 +382,7 @@ async function responderRapido({ objetivo, conversa = [], config, nivel = 1, emi
       manterVivo: config.manterModeloVivo,
       pensar: false,
       signal,
+      onPensamento: (p) => emit('pensamento-vivo', { texto: p }),
       onToken: (pedaco) => emit('resposta-token', { pedaco }),
     });
   const resultado = (texto, usos, extra = {}) => ({

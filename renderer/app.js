@@ -355,6 +355,11 @@ function criarTurno(pedido) {
       <span class="andamento-txt">preparando…</span>
       <button class="btn-linha parar">parar</button>
     </div>
+    <!-- 07/12 (Davi: "adotar o recurso nativo dos modelos"): o raciocínio do próprio modelo, enquanto ele pensa -->
+    <details class="pensamento-nativo" hidden>
+      <summary><span class="pn-rotulo">Pensando…</span></summary>
+      <div class="pn-texto"></div>
+    </details>
     <details class="atividade" open hidden>
       <summary>Atividade do agente <span class="atividade-resumo"></span></summary>
       <ol class="atividade-etapas"></ol>
@@ -378,6 +383,7 @@ function criarTurno(pedido) {
     texto: dele.querySelector('.andamento-txt'),
     detalhe: dele.querySelector('.detalhe'),
     atividade: dele.querySelector('.atividade'),
+    pensamentoNativo: dele.querySelector('.pensamento-nativo'),
     // plano, skills e afins entram aqui (fora do cartão: nunca escondidos num cartão fechado)
     ancora: dele.querySelector('.turno-ancora'),
     resumoPassos: dele.querySelector('.resumo-passos'),
@@ -452,6 +458,7 @@ function cartao(pai, classe, rotulo, html, tempo = '') {
 /** Abre o detalhe quando algo exige atenção do usuário. */
 function abrirDetalhe() {
   if (agente.turno) {
+    agente.turno.atividade.classList.add('atencao'); // 07/12: o cartão só aparece quando precisa da pessoa
     agente.turno.atividade.hidden = false;
     agente.turno.atividade.open = true;
     agente.turno.detalhe.open = true;

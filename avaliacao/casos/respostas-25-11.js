@@ -21,7 +21,7 @@ module.exports = [
       return [
         !/inverter \(/.test(explicarTermos('Você precisa inverter isso nas configurações.')) || 'o verbo',
         /Inverter \(motor/.test(explicarTermos('O ar-condicionado Gree Inverter gasta menos.')) && /compressor inverter \(motor/.test(explicarTermos('Tem compressor inverter.')) || 'o aparelho',
-        /'calendario', 'cotacao'\]\.includes\(ent\.acao\)/.test(nucleo) && /SO_O_QUE_MUDA = 'Use cada dado só onde ele muda a resposta/.test(nucleo) || 'o PC na cotação e a regra do escritor',
+        /LEITURAS_DE_FORA = \[[^\]]*'cotacao'/.test(nucleo) && /!LEITURAS_DE_FORA\.includes\(ent\.acao\)/.test(nucleo) && /SO_O_QUE_MUDA = 'Use cada dado só onde ele muda a resposta/.test(nucleo) || 'o PC na cotação e a regra do escritor',
         !/não especificado/i.test(semPrecoComLoja(comLoja)) && /Atenção/.test(semPrecoComLoja(comLoja)) && !/não especifica/.test(semPrecoComLoja(comLoja.replace('Não especificado nas fontes', 'A fonte não especifica o valor'))) || 'preço com loja',
         /não especificado/i.test(semPrecoComLoja('#### 1. X\n**Preço:** Não especificado nas fontes.\n')) || 'sem loja, a linha fica',
         semPalavrao('uma opção de "puta de uma melhora" em relação') === 'uma opção de "baita melhora" em relação' && semPalavrao('essa merda trava') === 'essa m**** trava' || 'palavrão',

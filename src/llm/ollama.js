@@ -577,6 +577,7 @@ async function chatStreamUmaVez({
   numGpu,
   signal,
   onToken,
+  onPensamento,
 }) {
   const corpo = {
     model,
@@ -621,6 +622,8 @@ async function chatStreamUmaVez({
         continue;
       }
       if (dado.error) throw new Error(dado.error);
+      // o raciocínio do próprio modelo (07/12, Davi: "adotar o recurso nativo dos modelos"): a tela mostra enquanto ele pensa
+      if (dado.message?.thinking) onPensamento?.(dado.message.thinking);
       const pedaco = dado.message?.content;
       if (pedaco) {
         completo += pedaco;

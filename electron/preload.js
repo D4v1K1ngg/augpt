@@ -180,6 +180,7 @@ contextBridge.exposeInMainWorld('augpt', {
   // modelos pelo llama.cpp (22/11): a lista só muda por aqui, e o processo principal confirma cada programa novo
   llamacpp: {
     estado: () => ipcRenderer.invoke('llamacpp:estado'),
+    aceleracoes: () => ipcRenderer.invoke('motor:aceleracoes'),
     escolherArquivo: (tipo) => ipcRenderer.invoke('llamacpp:escolherArquivo', tipo),
     salvar: (lista) => ipcRenderer.invoke('llamacpp:salvar', lista),
   },

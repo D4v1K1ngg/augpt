@@ -114,7 +114,7 @@ let fechandoComLimpeza = false;
 let limpezaDeModelosEmAndamento = false;
 
 const EVENTOS = [
-  'inicio', 'inicio-rapido', 'iteracao', 'pensando', 'raciocinio', 'ferramenta', 'resultado',
+  'inicio', 'inicio-rapido', 'iteracao', 'pensando', 'pensamento-vivo', 'raciocinio', 'ferramenta', 'resultado',
   'negado', 'concluido', 'interrompido', 'limite', 'erro', 'uso', 'aviso',
   'aprovacao', 'pergunta', 'protocolo-invalido', 'compactado', 'workspace-changed',
   'config-alterada', 'fonte', 'achado', 'contrato-incompleto', 'serie-de-precos', 'redigindo', 'resposta-token', 'resposta-reinicia', 'skills', 'cobertura',
@@ -628,13 +628,14 @@ ipcMain.handle('config:restaurar', () => {
 
 ipcMain.handle('config:set', (_e, patch) => {
   const nomeAntesDoPatch = String(config.data.nomeDaChamada || '');
-  const motorAntes = `${config.data.motor}|${config.data.numCtx}`;
+  const motorAntes = `${config.data.motor}|${config.data.numCtx}|${JSON.stringify(config.data.aceleracao || {})}`;
   const dados = config.save(filtrarPatchDeConfig(patch));
   if (patch && 'nomeDoUsuario' in patch) gravarNomeNaMemoria(patch.nomeDoUsuario);
   if (patch && 'atalhoDaTela' in patch) estadoDoAtalho = aplicarAtalhoDaTela();
   if (patch && 'acessoCelular' in patch) aplicarAcessoCelular().catch(() => {});
   if (patch && 'nomeDaChamada' in patch) aplicarNomeDaChamada({ zerar: String(patch.nomeDaChamada || '') !== nomeAntesDoPatch });
-  if (`${config.data.motor}|${config.data.numCtx}` !== motorAntes) aplicarMotor(); // a página manda tudo a cada ajuste
+  if (patch && patch.ouvirChamada === false) soltarModelosDaVoz();
+  if (`${config.data.motor}|${config.data.numCtx}|${JSON.stringify(config.data.aceleracao || {})}` !== motorAntes) aplicarMotor(); // a página manda tudo a cada ajuste
   if (agent) Object.assign(agent.config, configParaAgente());
   return dados;
 });
@@ -662,7 +663,7 @@ function aplicarMotor() {
   const baixados = ativo ? require('../src/llm/baixar-modelos').baixados(pastaDosModelos()) : [];
   const doOllama = ativo ? modelosDoOllama(pastaDoOllama({ config: config.data })).filter((m) => m.compativel && !baixados.some((b) => b.nome === m.nome)) : [];
   const importados = [...baixados, ...doOllama];
-  return llamacpp.definirMotor({ ativo, exe: llamaServerDoMotor(), importados, numCtx: config.data.numCtx });
+  return llamacpp.definirMotor({ ativo, exe: llamaServerDoMotor(), importados, numCtx: config.data.numCtx, aceleracao: config.data.aceleracao || {} });
 }
 
 /**
@@ -712,6 +713,12 @@ ipcMain.handle('ollama:health', async () => {
  * Ollama. A decisão em si é pura (src/primeiro-uso.js, testada na bancada).
  */
 ipcMain.handle('ollama:diagnostico', async () => {
+  // 07/12 (Davi: "esta pedindo para deixar o ollama aberto, porem como temos o llama.ccp isso não é mais necessario"):
+  // com o motor próprio, o Ollama não é passo — só falta (ou não) um modelo, que vem de Ajustes → Modelos
+  if (config.data.motor === 'llamacpp' && require('../src/llm/llamacpp').motorAtivo()) {
+    const modelos = await ollama.listModels(config.data.host).catch(() => []);
+    return { ...primeiroUso.diagnosticarPrimeiroUso({ online: true, modelos, ramTotalGB: hardware.detectarHardware().ramTotalGB, embedModel: config.data.embedModel }), motorProprio: true };
+  }
   const saude = await ollama.health(config.data.host);
   let modelos = [];
   if (saude.online) {
@@ -1215,7 +1222,27 @@ function gerarFrases(id, frases, { ultimo }) {
     } catch (err) {
       enviar('voz-audio', { id, fim: true, erro: err.message });
     }
+    if (ultimo) soltarModelosDaVoz({ depoisDe: 2 * 60 * 1000 });
   });
+}
+/*
+ * Os modelos da voz só ficam carregados com o Jarvis ligado (07/12, Davi: "a menos que o recurso jarvis esteja
+ * ativo não mantenha esses modelos carregados"): o Kokoro (a fala, ~330 MB) e o modelo leve no processador
+ * (modeloDaVoz). Sem o Jarvis (ouvirChamada), a fala carrega quando precisa e sai 2 minutos depois; desligar o Jarvis
+ * tira os dois na hora. O Whisper não fica carregado: roda um processo por gravação (src/ditado.js).
+ */
+let relogioDaVoz = null;
+function soltarModelosDaVoz({ depoisDe = 0 } = {}) {
+  clearTimeout(relogioDaVoz);
+  if (config.data.ouvirChamada) return;
+  relogioDaVoz = setTimeout(() => {
+    if (config.data.ouvirChamada) return;
+    voz?.liberar().catch(() => {});
+    const leve = String(config.data.modeloDaVoz || '').trim();
+    // a cópia na CPU (o motor próprio chama de "<nome>-cpu"); o mesmo nome só no Ollama e se não for o principal
+    const nomes = config.data.motor === 'llamacpp' ? [`${leve}-cpu`] : leve === config.data.model ? [] : [leve];
+    for (const n of leve ? nomes : []) ollama.unloadModel(config.data.host, n).catch(() => {});
+  }, depoisDe);
 }
 ipcMain.handle('voz:falar', async (_e, { texto, resumir = true, parcial = false, continuar = false } = {}) => {
   if (!voz?.instalada()) return { ok: false, error: 'a voz não está instalada' };
@@ -1272,7 +1299,8 @@ ipcMain.handle('voz:narrar', (_e, { pedido = '', achado = {}, primeira = true, a
 async function narrarPagina({ pedido, achado, primeira, anterior }) {
   const { sistemaDaNarracao, narracaoPadrao, numerosFora, nomeDoSite } = require('../src/fala/voz-paralela');
   const padrao = narracaoPadrao(achado, primeira);
-  if (!String(config.data.modeloDaVoz || '').trim()) return { ok: true, texto: padrao, pelo: 'codigo' };
+  // o modelo leve no processador só com o Jarvis ligado (07/12); fora dele, a frase do código
+  if (!String(config.data.modeloDaVoz || '').trim() || !config.data.ouvirChamada) return { ok: true, texto: padrao, pelo: 'codigo' };
   try {
     const r = await vozParalela([
       { role: 'system', content: sistemaDaNarracao({ pedido, primeira, anterior }) },
@@ -1291,7 +1319,7 @@ async function narrarPagina({ pedido, achado, primeira, anterior }) {
 // a abertura da narração no chat (31/10): o plano em uma frase, sem número que não esteja no pedido
 ipcMain.handle('narrador:abertura', async (_e, { pedido = '' } = {}) => {
   const { sistemaDaAbertura, aberturaPadrao, numerosFora } = require('../src/fala/voz-paralela');
-  if (!String(config.data.modeloDaVoz || '').trim()) return { ok: true, texto: aberturaPadrao(), pelo: 'codigo' };
+  if (!String(config.data.modeloDaVoz || '').trim() || !config.data.ouvirChamada) return { ok: true, texto: aberturaPadrao(), pelo: 'codigo' };
   try {
     const r = await vozParalela([{ role: 'system', content: sistemaDaAbertura(pedido) }, { role: 'user', content: 'Escreva a frase.' }], 70);
     const texto = String(r.content || '').replace(/[*_#`"]/g, '').replace(/\s+/g, ' ').trim();
@@ -2296,6 +2324,8 @@ Ele roda com as mesmas permissões que você tem neste computador. Só continue 
   return true;
 }
 ipcMain.handle('llamacpp:estado', () => require('../src/llm/llamacpp').estado());
+// a aceleração de cada modelo (07/12): MTP, drafter do Gemma ou n-gramas — a escolha fica em config.aceleracao
+ipcMain.handle('motor:aceleracoes', () => require('../src/llm/llamacpp').aceleracoes());
 ipcMain.handle('llamacpp:escolherArquivo', async (_e, tipo) => {
   const filtros = tipo === 'servidor' ? [{ name: 'llama-server', extensions: ['exe'] }] : [{ name: 'Modelo GGUF', extensions: ['gguf'] }];
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: filtros });
@@ -2303,17 +2333,22 @@ ipcMain.handle('llamacpp:escolherArquivo', async (_e, tipo) => {
 });
 ipcMain.handle('llamacpp:salvar', (_e, lista) => {
   const llamacpp = require('../src/llm/llamacpp');
-  const pedidos = (Array.isArray(lista) ? lista : []).filter((m) => m && typeof m === 'object');
+  // Strata (06/12): o item { nome, strata } entra só pelo config.json; daqui ele volta como estava (a tela manda de volta
+  // o que listou, com o Python do Strata no lugar do llama-server) — e um que não estava salvo não entra pela página
+  const strataSalvos = (config.data.modelosLlamaCpp || []).filter((x) => x?.strata);
+  const todos = (Array.isArray(lista) ? lista : []).filter((m) => m && typeof m === 'object');
+  const doStrata = todos.filter((m) => m.strata).map((m) => strataSalvos.find((x) => x.nome === m.nome)).filter(Boolean);
+  const pedidos = todos.filter((m) => !m.strata);
   for (const m of pedidos) {
     for (const campo of ['servidor', 'arquivo', ...(m.mmproj ? ['mmproj'] : [])]) {
       if (!fs.existsSync(String(m[campo] || ''))) return { ok: false, error: `não achei o arquivo: ${m[campo] || '(vazio)'}` };
     }
     if (!/^llama-server(\.exe)?$/i.test(path.basename(String(m.servidor)))) return { ok: false, error: 'o programa precisa ser o llama-server do llama.cpp' };
   }
-  const aprovados = pedidos.filter(confirmarLlamaCpp);
+  const aprovados = [...doStrata, ...pedidos.filter(confirmarLlamaCpp)];
   config.save({ modelosLlamaCpp: aprovados });
   llamacpp.definirModelos(aprovados);
-  return { ok: true, modelos: llamacpp.estado(), recusados: pedidos.length - aprovados.length };
+  return { ok: true, modelos: llamacpp.estado(), recusados: pedidos.length + doStrata.length - aprovados.length };
 });
 
 ipcMain.handle('mcp:test', (_e, servidor) => {
