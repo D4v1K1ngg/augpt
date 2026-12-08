@@ -170,6 +170,8 @@ contextBridge.exposeInMainWorld('augpt', {
     voltarFfmpeg: () => ipcRenderer.invoke('componentes:voltarFfmpeg'),
     instalarTesseract: () => ipcRenderer.invoke('componentes:instalarTesseract'),
     instalarReranker: () => ipcRenderer.invoke('componentes:instalarReranker'),
+    instalarCuda: () => ipcRenderer.invoke('componentes:instalarCuda'),
+    removerCuda: () => ipcRenderer.invoke('componentes:removerCuda'),
     removerReranker: () => ipcRenderer.invoke('componentes:removerReranker'),
     instalarOpenscad: () => ipcRenderer.invoke('componentes:instalarOpenscad'),
     removerOpenscad: () => ipcRenderer.invoke('componentes:removerOpenscad'),

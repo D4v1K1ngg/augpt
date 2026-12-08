@@ -135,6 +135,7 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
   // quanto levou cada parte (29/10, análise do projeto: "medir antes de otimizar") — o núcleo anota as etapas,
   // aqui entram os buscadores; vai no 'nucleo-fim' e fica no registro da execução
   const tempos = { etapas: {}, somas: {}, buscadores: {}, combinacoes: {}, falhas: {}, sites: {} };
+  let avisouSearxng = false;
   const anotarBusca = (x) => {
     for (const [nome, ms] of Object.entries(x?.tempos || {})) {
       const b = (tempos.buscadores[nome] ||= { vezes: 0, ms: 0 });
@@ -150,6 +151,11 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
       const q = (tempos.falhas[nome] ||= { vezes: 0, motivo: '' });
       q.vezes += 1;
       if (!/^pulado/.test(motivo) || !q.motivo) q.motivo = motivo.slice(0, 120);
+      // 08/12: com "Só o SearXNG" não há reserva — sem este aviso, a pesquisa ficava vazia sem dizer por quê
+      if (nome === 'searxng' && cfg.soSearxng && !avisouSearxng) {
+        avisouSearxng = true;
+        this.emit('aviso', { texto: `O SearXNG não respondeu (${motivo.slice(0, 80)}). Com "Só o SearXNG" ligado, os outros buscadores ficam de fora — desligue em Ajustes → Pesquisa para usá-los enquanto ele não volta.` });
+      }
     }
     return x;
   };
@@ -237,6 +243,8 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
     // em produto caiu (9,2 → 7,0: abriu com a data, sem fontes) e o produto segue com o formato de recomendação.
     // Desliga com "escritorEnxuto": false
     escritorEnxuto: cfg.escritorEnxuto !== false,
+    // 08/12 (Davi: "o gpt-oss responde muito usando topicos… mais natural, corrida em texto"): só ele, que vira tudo em lista
+    textoCorrido: /gpt-oss/i.test(cfg.modelRedacao || modelo),
     // 16/11: o modelo de decisão do Ollama ("Jev": tev1 4B, 0,2 s na placa) decide o caminho junto com o entendimento.
     // Nos 215 pedidos de outubro decidia melhor que o 9B (produto 98% × 89%); na régua de 16/11 (8 perguntas) mudou 1
     // caminho (a impressora 3D virou produto: 26 → 55 s, nota igual) — desligado; liga com "decisorDoNucleo": "tev1"
@@ -247,6 +255,8 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
     tipoDeFonteNaCpu: tev1.naCpu === true,
     // 07/12 (Davi: "paralelizar… no modelo principal"): no llama.cpp o modelo atende 4 pedidos juntos (slots) — 12 fontes
     // julgadas pelo Gemma 4 12B: em série 1,4 s, 4 de cada vez 0,67 s. No Ollama, o mesmo modelo atende em fila: uma por vez
+    // o veredito de cada página guardado (08/12): a mesma página não é julgada de novo
+    arquivoTiposDeFonte: this.userDataPath ? path.join(this.userDataPath, 'tipos-de-fonte.json') : '',
     tipoDeFonteParalelo: require('../llm/llamacpp').doLlamaCpp(modelo) ? 4 : 1,
     // 25/11 (o padrão, Ajustes → Pesquisa): o modelo principal julga cada fonte, uma por vez (src/agent/tipo-de-fonte.js)
     julgarFonte: tev1.principal

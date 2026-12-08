@@ -648,7 +648,8 @@ ipcMain.handle('config:set', (_e, patch) => {
  */
 function llamaServerDoMotor() {
   const comp = path.join(app.getPath('userData'), 'componentes');
-  return [config.data.llamaServer, path.join(comp, 'llamacpp', 'bin', 'llama-server.exe'), path.join(comp, 'reranker', 'bin', 'llama-server.exe')].find((p) => p && fs.existsSync(p)) || '';
+  // a versão CUDA (08/12) primeiro: só fica instalada se enxergou a placa NVIDIA; a Vulkan é a reserva
+  return [config.data.llamaServer, path.join(comp, 'llamacpp-cuda', 'bin', 'llama-server.exe'), path.join(comp, 'llamacpp', 'bin', 'llama-server.exe'), path.join(comp, 'reranker', 'bin', 'llama-server.exe')].find((p) => p && fs.existsSync(p)) || '';
 }
 /** Onde o AuGPT baixa os modelos: a escolhida, senão ao lado da pasta do Ollama (F:\ollama\modelos-gguf), senão na do AuGPT. */
 function pastaDosModelos() {
@@ -780,7 +781,11 @@ ipcMain.handle('ollama:pull', async (_e, { nome } = {}) => {
       const catalogo = require('../src/llm/baixar-modelos');
       if (!catalogo.catalogo().some((x) => x.id === nome)) throw new Error(`"${nome}" não está no catálogo do motor próprio — escolha um da lista`);
       const emitir = (p) => enviar('ollama-pull-progresso', { status: p.texto, total: 100, completed: p.porcento ?? null });
-      if (!llamaServerDoMotor()) await catalogo.instalarPrograma(path.join(app.getPath('userData'), 'componentes', 'llamacpp'), { emitir });
+      if (!llamaServerDoMotor()) {
+        // placa NVIDIA: a versão CUDA (mais rápida); se ela não servir, a Vulkan, que roda em qualquer placa
+        const nvidia = (await verificadorDeHardware.detectarGpus().catch(() => [])).some((g) => g.fonte === 'nvidia-smi');
+        if (!nvidia || !(await catalogo.instalarCuda(path.join(app.getPath('userData'), 'componentes', 'llamacpp-cuda'), { emitir }).catch(() => null))) await catalogo.instalarPrograma(path.join(app.getPath('userData'), 'componentes', 'llamacpp'), { emitir });
+      }
       await catalogo.baixar(nome, pastaDosModelos(), { emitir });
       aplicarMotor();
       return { ok: true, status: 'success', via: 'catalogo' };
@@ -2552,7 +2557,7 @@ ipcMain.handle('componentes:estado', async () => {
   const computador = await verificadorDeHardware.verificarComputador();
   const [o, y, t, g, f] = await Promise.all([instaladorOllama.versoesDoOllama(config.data.host), ytdlp().estado(), tesseract().estado(), gerador().estado(computador), ffmpeg().estado()]);
   const modeloDasPaginas = await require('../src/agent/embed-paginas').modeloDasPaginas(config.data);
-  return { ollama: o, ytdlp: y, tesseract: t, imagem: g, ffmpeg: f, busca: searxngRuntime.estado(), reranker: { ...reranker().estado(), ligado: config.data.reranker === true, quantos: config.data.rerankerQuantos, modeloDasPaginas }, openscad: openscad().estado() };
+  return { ollama: o, ytdlp: y, tesseract: t, imagem: g, ffmpeg: f, busca: searxngRuntime.estado(), reranker: { ...reranker().estado(), ligado: config.data.reranker === true, quantos: config.data.rerankerQuantos, modeloDasPaginas }, openscad: openscad().estado(), cuda: estadoDoCuda((await verificadorDeHardware.detectarGpus().catch(() => [])).some((g) => g.fonte === 'nvidia-smi')) };
 });
 
 // ffmpeg (30/10): instala/atualiza conferindo o SHA-256; a versão de antes fica guardada — igual ao yt-dlp
@@ -2712,6 +2717,36 @@ ipcMain.handle('componentes:instalarReranker', async () => {
     const estado = await reranker().instalar({ emitir: (p) => enviar('reranker-progresso', p) });
     config.save({ reranker: true });
     return { ok: true, estado };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+// llama.cpp CUDA (08/12, Davi: "Sim, use CUDA"): o motor próprio pela CUDA nas placas NVIDIA — 30–38% mais rápido lendo o
+// material da pesquisa que a Vulkan. Ao instalar ou remover, os modelos ligados desligam e religam pelo outro programa
+function estadoDoCuda(nvidia) {
+  const exe = llamaServerDoMotor();
+  const dir = path.join(app.getPath('userData'), 'componentes', 'llamacpp-cuda');
+  return { nvidia, instalado: fs.existsSync(path.join(dir, 'bin', 'llama-server.exe')), emUso: require('../src/llm/baixar-modelos').ehCuda(exe), externo: Boolean(config.data.llamaServer), tamanhoMB: Math.round(require('../src/llm/baixar-modelos').PROGRAMA_CUDA.reduce((s, p) => s + p.bytes, 0) / 1e6) };
+}
+function trocarServidorDoMotor() {
+  require('../src/llm/llamacpp').pararTodos();
+  aplicarMotor();
+}
+ipcMain.handle('componentes:instalarCuda', async () => {
+  try {
+    await require('../src/llm/baixar-modelos').instalarCuda(path.join(app.getPath('userData'), 'componentes', 'llamacpp-cuda'), { emitir: (p) => enviar('cuda-progresso', p) });
+    trocarServidorDoMotor();
+    return { ok: true, estado: estadoDoCuda(true) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+ipcMain.handle('componentes:removerCuda', () => {
+  try {
+    require('../src/llm/llamacpp').pararTodos();
+    fs.rmSync(path.join(app.getPath('userData'), 'componentes', 'llamacpp-cuda'), { recursive: true, force: true });
+    trocarServidorDoMotor();
+    return { ok: true, estado: estadoDoCuda(true) };
   } catch (err) {
     return { ok: false, error: err.message };
   }

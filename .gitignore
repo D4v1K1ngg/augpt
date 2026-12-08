@@ -40,3 +40,7 @@ skills-vazias-debug/
 # segredos (defensivo — o projeto não usa .env hoje)
 .env
 .env.*
+
+# chaves locais (nunca no git)
+iv.bin
+key.bin

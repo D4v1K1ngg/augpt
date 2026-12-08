@@ -619,6 +619,10 @@ const manipuladores = {
     if (texto && $('compScadStatus')) $('compScadStatus').textContent = texto;
   },
 
+  'cuda-progresso'({ texto }) {
+    if (texto && $('compCudaStatus')) $('compCudaStatus').textContent = texto;
+  },
+
   'reranker-progresso'({ texto }) {
     if (texto && $('compRerStatus')) $('compRerStatus').textContent = texto;
   },

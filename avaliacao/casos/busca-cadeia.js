@@ -100,6 +100,7 @@ module.exports = [
       } finally { global.fetch = fetchOriginal; search.limparPausas(); }
       const nucleo = fs.readFileSync(path.join(raiz, 'src/agent/loop-nucleo.js'), 'utf8');
       r.push(/buscasDaPergunta\.has\(chave\)/.test(nucleo) || 'memória das buscas da pergunta');
+      r.push(/nome === 'searxng' && cfg\.soSearxng && !avisouSearxng/.test(nucleo) || 'avisa quando o SearXNG cai com "Só o SearXNG"');
       r.push(/'soSearxng' in patch/.test(fs.readFileSync(path.join(raiz, 'electron/main.js'), 'utf8')) || 'aplica ao salvar');
       return r;
     },

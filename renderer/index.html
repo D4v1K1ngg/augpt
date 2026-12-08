@@ -1570,6 +1570,16 @@
             <input type="checkbox" id="cfgUsarSxEmbutido" class="caixa" disabled />
           </label>
         </section>
+        <section class="grupo" id="compCuda" hidden>
+          <h2>Motor próprio pela CUDA (placas NVIDIA)</h2>
+          <p class="dica">Roda os modelos pela CUDA da NVIDIA em vez da Vulkan. Medido numa RTX 5070 Ti, num pedido como os da pesquisa: o modelo lê o material 30 a 38% mais rápido, o Gemma 4 12B escreve 25% mais rápido e o modelo liga 1 a 2 s antes, por uns 200 MB a mais de memória na placa. Mesma versão fixa do llama.cpp, conferida pelo SHA-256 publicado; só fica instalada se enxergar a sua placa (senão continua a Vulkan).</p>
+          <div class="linha"><span>Em uso</span><span class="situacao" id="compCudaSituacao">—</span></div>
+          <div class="linha-botoes">
+            <button class="btn-primario" id="btnCompCudaInstalar" hidden>Instalar</button>
+            <button class="btn-secundario" id="btnCompCudaRemover" hidden>Remover</button>
+          </div>
+          <div class="teste-resultado" id="compCudaStatus"></div>
+        </section>
         <section class="grupo">
           <h2>Reordenar os trechos das pesquisas (reranker)</h2>
           <p class="dica">Opcional. Depois que o modelo de embedding escolhe os trechos das páginas lidas, o bge-reranker-v2-m3 lê a pergunta e cada trecho juntos e põe os melhores na frente. Nos testes (31 perguntas, 25 páginas reais), o trecho certo ficou em 1º lugar em 25 em vez de 20, por cerca de 0,2 s a cada 20 trechos. Usa o llama.cpp numa versão fixa; tudo baixado é conferido pelo SHA-256 publicado. Liga no primeiro uso e desliga depois de 5 minutos parado; se falhar, a pesquisa segue sem ele.</p>

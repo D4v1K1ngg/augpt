@@ -405,3 +405,74 @@ module.exports.push({
     return [nomes === 'llama3.1,tev1,tev1-cpu' || nomes, ainda || 'llama3.1:8b continua funcionando pelo nome'];
   },
 });
+
+module.exports.push({
+  nome: 'motor (08/12, Davi: "veja se os modelos estão ficando divididos entre VRAM e RAM"): o llama-server liga com o log da carga (-lv 4) e o quadro dos modelos usa as camadas que ele pôs na placa — 20 de 33 vira "GPU+CPU (61%)"; sem a linha, o modelo inteiro na placa, como antes',
+  tipo: 'unidade',
+  async executar() {
+    const dir = pastaDoOllama();
+    fs.writeFileSync(path.join(dir, 'blobs', 'sha256-bb'), Buffer.alloc(3300));
+    const exe = path.join(dir, 'llama-server.exe');
+    fs.writeFileSync(exe, '');
+    const { iniciados } = falso();
+    llamacpp.definirMotor({ ativo: true, exe, importados: modelosDoOllama(dir).filter((m) => m.compativel), numCtx: 16384 });
+    const { montarQuadroDeModelos } = require('../../src/modelos-carregados');
+    try {
+      await ollama.chat({ host: 'http://127.0.0.1:1', model: 'qwen3.5:9b', messages: [{ role: 'user', content: 'oi' }], pensar: false, numPredict: 5 });
+      const antes = llamacpp.ligados().find((x) => x.name === 'qwen3.5:9b');
+      iniciados.at(-1).p.stderr.emit('data', 'I load_tensors: offloading 31 repeating layers to GPU\nI load_tensors: offloaded 20/33 layers to GPU\n');
+      const depois = (await ollama.psModels('http://127.0.0.1:1')).find((x) => x.name === 'qwen3.5:9b');
+      const quadro = montarQuadroDeModelos({ config: { model: 'qwen3.5:9b' }, carregados: [depois] })[0];
+      return [
+        / -lv 4 /.test(` ${iniciados.at(-1).args.join(' ')} `) || iniciados.at(-1).args.join(' '),
+        antes.size_vram === 3300 || `sem a linha: ${antes.size_vram}`,
+        depois.sizeVram === 2000 || `com 20/33: ${depois.sizeVram}`,
+        (quadro.onde === 'GPU+CPU' && quadro.gpuPct === 61 && quadro.situacao === 'atencao') || JSON.stringify(quadro),
+      ];
+    } finally {
+      llamacpp.pararTodos();
+      llamacpp.definirMotor({ ativo: false });
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+});
+
+module.exports.push({
+  nome: 'motor (08/12, Davi: "Sim, use CUDA"): a versão CUDA baixa os dois pacotes conferidos (programa e bibliotecas da NVIDIA) e só fica se o servidor enxergar a placa pela CUDA — senão a pasta é apagada e fica a Vulkan; o motor prefere a CUDA à Vulkan; a placa NVIDIA instala a CUDA no primeiro uso; Ajustes → Componentes tem o cartão',
+  tipo: 'unidade',
+  async executar() {
+    const crypto = require('crypto');
+    const catalogo = require('../../src/llm/baixar-modelos');
+    const raiz = path.join(__dirname, '../..');
+    const ler = (f) => fs.readFileSync(path.join(raiz, f), 'utf8');
+    const conteudo = { 'llama-b12340-bin-win-cuda-13.5-x64.zip': 'programa', 'cudart-llama-bin-win-cuda-13.5-x64.zip': 'bibliotecas' };
+    const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
+    const originais = catalogo.PROGRAMA_CUDA.map((p) => ({ ...p }));
+    catalogo.PROGRAMA_CUDA.forEach((p) => Object.assign(p, { sha256: sha(conteudo[p.nome]), bytes: conteudo[p.nome].length }));
+    const buscar = async (url) => new Response(conteudo[url.split('/').pop()]);
+    const extrairZip = (buffer, destino) => {
+      fs.mkdirSync(destino, { recursive: true });
+      const t = buffer.toString();
+      fs.writeFileSync(path.join(destino, t === 'programa' ? 'llama-server.exe' : 'cudart64_13.dll'), t);
+      if (t === 'programa') fs.writeFileSync(path.join(destino, 'ggml-cuda.dll'), '');
+    };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'augpt-cuda-'));
+    try {
+      let erro = '';
+      await catalogo.instalarCuda(path.join(dir, 'sem-placa'), { buscar, extrairZip, conferir: () => false }).catch((e) => (erro = e.message));
+      const exe = await catalogo.instalarCuda(path.join(dir, 'com-placa'), { buscar, extrairZip, conferir: () => true });
+      const main = ler('electron/main.js');
+      return [
+        (/não enxergou a placa/.test(erro) && !fs.existsSync(path.join(dir, 'sem-placa', 'bin')) && !fs.existsSync(path.join(dir, 'sem-placa', 'bin.novo'))) || `sem a placa: ${erro}`,
+        (fs.existsSync(exe) && fs.existsSync(path.join(path.dirname(exe), 'cudart64_13.dll')) && catalogo.ehCuda(exe)) || 'os dois pacotes na mesma pasta',
+        !catalogo.ehCuda(path.join(dir, 'nada', 'llama-server.exe')) || 'sem a biblioteca, não é CUDA',
+        /'llamacpp-cuda', 'bin', 'llama-server\.exe'\), path\.join\(comp, 'llamacpp', 'bin'/.test(main) || 'a CUDA antes da Vulkan',
+        /if \(!nvidia \|\| !\(await catalogo\.instalarCuda/.test(main) || 'NVIDIA instala a CUDA no primeiro uso',
+        (/id="compCuda"/.test(ler('renderer/index.html')) && /instalarCuda: \(\) => ipcRenderer\.invoke\('componentes:instalarCuda'\)/.test(ler('electron/preload.js'))) || 'cartão em Componentes',
+      ];
+    } finally {
+      catalogo.PROGRAMA_CUDA.forEach((p, i) => Object.assign(p, originais[i]));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+});

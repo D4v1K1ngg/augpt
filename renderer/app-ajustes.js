@@ -1294,6 +1294,15 @@ function pintarComponentes() {
     $('btnCompScadInstalar').textContent = `Instalar (${sc.tamanhoMB || 71} MB)`;
     $('btnCompScadRemover').hidden = !sc.instalado;
   }
+  // llama.cpp CUDA (08/12): só aparece com placa NVIDIA
+  const cu = componentes?.cuda || {};
+  if ($('compCuda')) {
+    $('compCuda').hidden = !cu.nvidia;
+    $('compCudaSituacao').textContent = cu.externo ? 'o programa escolhido à parte (llamaServer)' + (cu.emUso ? ' — CUDA ✓' : '') : cu.emUso ? 'CUDA ✓' : cu.instalado ? 'CUDA instalada, Vulkan em uso' : 'Vulkan';
+    $('btnCompCudaInstalar').hidden = cu.instalado || cu.emUso;
+    $('btnCompCudaInstalar').textContent = `Instalar (${cu.tamanhoMB || 604} MB)`;
+    $('btnCompCudaRemover').hidden = !cu.instalado;
+  }
   // reranker (22/11)
   const rr = componentes?.reranker || {};
   if ($('compRerInstalado')) {
@@ -1407,6 +1416,23 @@ $('btnCompScadRemover').addEventListener('click', async () => {
   if (!confirm('Remover o OpenSCAD? As peças já criadas continuam na pasta de trabalho.')) return;
   const r = await api.componentes.removerOpenscad();
   $('compScadStatus').textContent = r.ok ? 'removido' : `erro: ${r.error}`;
+  await carregarModelosEComponentes();
+});
+
+$('btnCompCudaInstalar').addEventListener('click', async () => {
+  const btn = $('btnCompCudaInstalar');
+  btn.disabled = true;
+  $('compCudaStatus').textContent = 'começando…';
+  const r = await api.componentes.instalarCuda();
+  btn.disabled = false;
+  $('compCudaStatus').textContent = r.ok ? 'pronto ✓ — o próximo pedido já roda pela CUDA' : `erro: ${r.error}`;
+  await carregarModelosEComponentes();
+});
+
+$('btnCompCudaRemover').addEventListener('click', async () => {
+  if (!confirm('Remover a versão CUDA? Os arquivos dela (cerca de 750 MB) são apagados e o motor volta para a Vulkan.')) return;
+  const r = await api.componentes.removerCuda();
+  $('compCudaStatus').textContent = r.ok ? 'removida — o motor voltou para a Vulkan' : `erro: ${r.error}`;
   await carregarModelosEComponentes();
 });
 

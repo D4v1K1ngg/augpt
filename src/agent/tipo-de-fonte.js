@@ -15,6 +15,7 @@
  * Classes: teste · comunidade · referencia · noticia · loja · afiliado · vazio · outro.
  */
 
+const fs = require('fs');
 const { tipoDaPagina, qualidadeDoDominio } = require('../tools/search');
 const { tipoDeFonte, sitesDaTabela } = require('../tools/comunidade');
 
@@ -122,7 +123,9 @@ function classeDaResposta(texto) {
   }
 }
 
-async function classificarFontes(fontes, { decidir, modelo, perguntar, naCpu = false, paralelo = perguntar ? PELO_PRINCIPAL.paralelo : naCpu ? NA_CPU.paralelo : 4, timeoutMs = perguntar ? PELO_PRINCIPAL.timeoutMs : naCpu ? NA_CPU.timeoutMs : 5000, maxTev1 = perguntar ? PELO_PRINCIPAL.maxTev1 : naCpu ? NA_CPU.maxTev1 : Infinity, signal, naoLidas = [] } = {}) {
+async function classificarFontes(fontes, { decidir, modelo, perguntar, naCpu = false, paralelo = perguntar ? PELO_PRINCIPAL.paralelo : naCpu ? NA_CPU.paralelo : 4, timeoutMs = perguntar ? PELO_PRINCIPAL.timeoutMs : naCpu ? NA_CPU.timeoutMs : 5000, maxTev1 = perguntar ? PELO_PRINCIPAL.maxTev1 : naCpu ? NA_CPU.maxTev1 : Infinity, signal, naoLidas = [], arquivoDaMemoria = '' } = {}) {
+  const memoria = memoriaDasPaginas(arquivoDaMemoria);
+  let novas = 0;
   // só as LIDAS (24/11, no app: com os resultados de busca não lidos eram 35 a 46 por pergunta e 6 a 10 s)
   // as LIDAS (24/11, no app: com todos os resultados de busca eram 35 a 46 por pergunta e 6 a 10 s) e, pelo resumo da busca,
   // as não lidas que podem ir para o escritor (`naoLidas`, as mais ligadas à pergunta — a régua da fase 4 mostrou 57–88% do
@@ -141,6 +144,8 @@ async function classificarFontes(fontes, { decidir, modelo, perguntar, naCpu = f
     if (tabela) return Object.assign(f, { tipoFonte: tabela, confTipo: null, tipoPor: 'tabela' });
     const fixado = fixadoDoSite(site, f);
     if (fixado) return Object.assign(f, { tipoFonte: fixado, confTipo: null, tipoPor: 'site' });
+    const guardado = memoria?.get(f.url);
+    if (CLASSES.includes(guardado)) return Object.assign(f, { tipoFonte: guardado, confTipo: null, tipoPor: 'memoria' });
     if (usarTev1 && !signal?.aborted && perguntas < maxTev1) {
       perguntas += 1;
       const texto = String(f.trechos?.length ? f.trechos.join(' ') : f.resumo || '').replace(/\s+/g, ' ').slice(0, 500);
@@ -153,6 +158,11 @@ async function classificarFontes(fontes, { decidir, modelo, perguntar, naCpu = f
         const conf = typeof a?.tipo?.confidence === 'number' ? a.tipo.confidence : null;
         if (CLASSES.includes(classe) && (conf === null || conf >= CONFIANCA_MINIMA)) {
           lembrar(site, classe);
+          if (memoria) {
+            memoria.delete(f.url); // a mais recente vai para o fim: as mais antigas saem primeiro
+            memoria.set(f.url, classe);
+            novas += 1;
+          }
           return Object.assign(f, { tipoFonte: classe, confTipo: conf, tipoPor: quem });
         }
       } catch {
@@ -164,12 +174,45 @@ async function classificarFontes(fontes, { decidir, modelo, perguntar, naCpu = f
     return Object.assign(f, { tipoFonte: pelasRegras(f), confTipo: null, tipoPor: 'regra' });
   };
   for (let i = 0; i < alvos.length; i += paralelo) await Promise.all(alvos.slice(i, i + paralelo).map(um));
+  if (novas) gravarPaginas();
   const contagem = {};
   for (const f of alvos) contagem[f.tipoFonte] = (contagem[f.tipoFonte] || 0) + 1;
   return { classificadas: alvos.length, pelo: alvos.filter((f) => f.tipoPor === quem).length, quem, contagem };
 }
 
+/*
+ * O veredito de cada PÁGINA fica guardado em disco (08/12, Davi: "guardar o veredito de cada site"): julgar as fontes
+ * era a parte mais lenta da pesquisa (9–12 s por pergunta) e o mesmo endereço volta nas perguntas do mesmo assunto —
+ * nas 7 perguntas sobre o C-state, o tier1settings.com e o hostzealot.com foram julgados a cada vez. Por página, não por
+ * site: o mesmo site tem teste, fórum e notícia.
+ */
+const MAX_PAGINAS = 5000;
+let paginas = null;
+let arquivoDasPaginas = '';
+function memoriaDasPaginas(arquivo) {
+  if (!arquivo) return null;
+  if (paginas && arquivo === arquivoDasPaginas) return paginas;
+  arquivoDasPaginas = arquivo;
+  try {
+    paginas = new Map(Object.entries(JSON.parse(fs.readFileSync(arquivo, 'utf8'))));
+  } catch {
+    paginas = new Map(); // primeira vez, ou arquivo estragado: começa vazia
+  }
+  return paginas;
+}
+function gravarPaginas() {
+  try {
+    fs.writeFileSync(arquivoDasPaginas, JSON.stringify(Object.fromEntries([...paginas].slice(-MAX_PAGINAS))));
+  } catch {
+    // sem gravar, a próxima pergunta julga de novo
+  }
+}
+
 /** Para a bancada. */
-const _limparMemoria = () => porSite.clear();
+const _limparMemoria = () => {
+  porSite.clear();
+  paginas = null;
+  arquivoDasPaginas = '';
+};
 
 module.exports = { classificarFontes, pelasRegras, pedidoAoPrincipal, classeDaResposta, CLASSES, PERGUNTA, _limparMemoria };

@@ -171,6 +171,9 @@ function naLista() {
 }
 
 /** Os que estão ligados (no formato de /api/ps): na CPU, size_vram 0; os outros, contados como na placa. */
+// o nível 4 do log traz "offloaded X/Y layers" ao ligar (o padrão só mostra avisos); ~35 linhas por pedido, sem uma por palavra
+const LOG_DA_CARGA = ['-lv', '4'];
+
 function ligados() {
   return [...servidores.entries()].filter(([, s]) => s.url).map(([nome]) => {
     const m = doLlamaCpp(nome);
@@ -180,7 +183,10 @@ function ligados() {
     } catch {
       size = 0;
     }
-    return { name: nome, model: nome, size, size_vram: m?.naCpu ? 0 : size };
+    // 08/12 (Davi: "veja se os modelos estão ficando divididos entre VRAM e RAM"): a parte na placa é a das camadas que o
+    // llama-server diz ter posto nela ("offloaded 33/33 layers"); antes era sempre o modelo inteiro
+    const c = servidores.get(nome)?.camadas;
+    return { name: nome, model: nome, size, size_vram: m?.naCpu ? 0 : c?.total ? Math.round((size * c.placa) / c.total) : size };
   });
 }
 
@@ -334,11 +340,15 @@ async function _ligar(m, host, ctx = 0) {
   const porta = await portaLivre();
   const contexto = Math.max(ctx || 0, m.ctxProprio || 0, ehGerenciado(m) ? (m.ctxProprio ? 0 : motor.numCtx) : 0);
   const strata = m.strata ? comoStrata(m, porta) : null;
-  const args = strata?.args || ['-m', m.arquivo, ...(m.mmproj ? ['--mmproj', m.mmproj] : []), '--host', '127.0.0.1', '--port', String(porta), ...argumentosDoMotor(m, contexto), ...argumentosDoUsuario(m)];
+  const args = strata?.args || ['-m', m.arquivo, ...(m.mmproj ? ['--mmproj', m.mmproj] : []), '--host', '127.0.0.1', '--port', String(porta), ...argumentosDoMotor(m, contexto), ...(ehGerenciado(m) ? LOG_DA_CARGA : []), ...argumentosDoUsuario(m)];
   const p = iniciarProcesso(m.servidor, args, { cwd: path.dirname(m.servidor), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], ...(strata ? { env: strata.env } : {}) });
   const s = { processo: p, url: null, assinatura: assinatura(m), saida: '', relogio: null, ctx: contexto };
   servidores.set(m.nome, s);
-  p.stderr?.on('data', (d) => (s.saida = (s.saida + d).slice(-3000)));
+  p.stderr?.on('data', (d) => {
+    s.saida = (s.saida + d).slice(-3000);
+    const c = !s.camadas && /offloaded (\d+)\/(\d+) layers/.exec(s.saida);
+    if (c) s.camadas = { placa: Number(c[1]), total: Number(c[2]) };
+  });
   p.on('exit', () => {
     if (servidores.get(m.nome)?.processo === p) servidores.delete(m.nome);
   });

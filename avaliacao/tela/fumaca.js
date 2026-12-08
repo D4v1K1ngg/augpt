@@ -34,7 +34,7 @@ if (process.env.FUMACA_HOST) cfg.host = process.env.FUMACA_HOST;
 if (process.env.FUMACA_MODELO) cfg.model = process.env.FUMACA_MODELO;
 delete cfg.calibracaoGpu; // a cópia calibra do zero
 // motor próprio (07/12): a cópia não tem os componentes — usa o llama-server do app de verdade
-if (!cfg.llamaServer) cfg.llamaServer = ['llamacpp', 'reranker'].map((c) => path.join(appData, 'AuGPT', 'componentes', c, 'bin', 'llama-server.exe')).find((p) => fs.existsSync(p));
+if (!cfg.llamaServer) cfg.llamaServer = (process.env.FUMACA_VULKAN ? ['llamacpp', 'reranker'] : ['llamacpp-cuda', 'llamacpp', 'reranker']).map((c) => path.join(appData, 'AuGPT', 'componentes', c, 'bin', 'llama-server.exe')).find((p) => fs.existsSync(p));
 // 07/12: e a busca embutida do app de verdade (sem ela, toda busca da cópia caía para os buscadores de reserva)
 const searxngDoApp = path.join(appData, 'AuGPT', 'searxng-runtime');
 if (fs.existsSync(searxngDoApp)) fs.symlinkSync(searxngDoApp, path.join(dados, 'searxng-runtime'), 'junction');
@@ -54,7 +54,7 @@ const PERGUNTAS = [
   ...(comPesquisa ? [{ pedido: 'quanto está a rtx 5080?', rota: 'pesquisa', confere: (t) => /R\$\s?\d/.test(t) && /Menor preço/.test(t), mostrar: true }] : []),
   ...(comPesquisa ? [{ pedido: 'qual a população atual de Vitória-ES?', rota: 'pesquisa', confere: (t) => /habitantes/i.test(t), raciocinio: true }] : []),
   // FUMACA_PERGUNTA="…": mais uma pergunta, com o tempo de cada etapa no fim (07/12: medir a pesquisa no app de verdade)
-  ...(process.env.FUMACA_PERGUNTA ? [{ pedido: process.env.FUMACA_PERGUNTA, rota: 'pesquisa', confere: (t) => t.length > 200, tempos: true }] : []),
+  ...(process.env.FUMACA_PERGUNTA ? [{ pedido: process.env.FUMACA_PERGUNTA, rota: 'pesquisa', confere: (t) => t.length > 200, tempos: true, mostrar: true }] : []),
 ];
 
 let encerrar = () => {};
@@ -142,7 +142,7 @@ const conferir = (ok, msg) => {
     while (Date.now() - t0 < 5 * 60 * 1000 && (await js("document.getElementById('btnEnviarAgente').classList.contains('parando')"))) await esperar(1500);
     const texto = await js(`${ultimo}.querySelector('.resposta').innerText`);
     if (process.env.FUMACA_DEBUG) console.log('   [debug]', await js("document.querySelectorAll('#viewAgente .msg.turno').length"), JSON.stringify(String(texto).slice(0, 200)), await js("document.getElementById('agenteMensagens').innerText.slice(0, 300)"));
-    if (p.mostrar) console.log('   texto do modelo (fim):', String(texto || '').replace(/\s+/g, ' ').slice(-500));
+    if (p.mostrar) console.log(p.tempos ? `   texto do modelo:\n${texto}` : `   texto do modelo (fim): ${String(texto || '').replace(/\s+/g, ' ').slice(-500)}`);
     conferir(p.confere(texto || ""),`a resposta saiu (${Math.round((Date.now() - t0) / 1000)} s)${p.confere(texto || "") ? "" : ` — veio: ${String(texto || "").replace(/\s+/g, " ").slice(0, 300)}`}`);
     if (p.raciocinio) {
       conferir((await js(`${ultimo}.querySelectorAll('.atividade-etapas li').length`)) >= 2, 'o cartão "Atividade do agente" mostra as etapas');
@@ -181,6 +181,8 @@ const conferir = (ok, msg) => {
   } catch {
     // sem o link
   }
+  // FUMACA_GUARDAR=pasta: os registros das execuções vão para lá antes de apagar (ler a resposta crua, as fontes)
+  if (process.env.FUMACA_GUARDAR) fs.cpSync(path.join(dados, 'execucoes'), process.env.FUMACA_GUARDAR, { recursive: true });
   fs.rmSync(dados, { recursive: true, force: true });
   console.log(falhas.length ? `\n${falhas.length} falha(s)` : '\ntudo certo');
   process.exit(falhas.length ? 1 : 0);
