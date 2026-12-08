@@ -19,7 +19,7 @@
  * Tudo que fala com rede ou modelo vem por `deps` — a bancada usa dublês.
  */
 
-const { pedacos, ordenar, normalizar: normalizarTermos } = require('./ranking');
+const { pedacos, pedacosComSecao, ordenar, normalizar: normalizarTermos } = require('./ranking');
 const peca3d = require('./peca-3d');
 const { produtosDoPedido } = require('../serie-de-precos');
 const { idDoVideo } = require('../../ytdlp');
@@ -933,7 +933,10 @@ async function pesquisar({ pergunta, modo = 'normal', deps, hoje, produto = fals
     emit('fonte', { tipo: 'leitura', provedor: pagina.via || 'web', url: f.url });
     if (pagina.titulo && !f.titulo) f.titulo = pagina.titulo;
     if (pagina.data) f.data = String(pagina.data).slice(0, 10);
-    const melhores = (await ordenar(`${foco || ''} ${pergunta}`, pedacos(pagina.texto).map((texto) => ({ texto })), { embed, maximo: 4 })).filter((m, i) => i === 0 || m.nota >= 0.2);
+    // cada trecho com o título da página › a seção (08/12, Davi: "liga os títulos aos trechos"): na régua de 31 perguntas,
+    // o trecho certo entre os 5 primeiros foi de 29 para 31 sem o reranker (avaliacao/recuperacao/medir.js)
+    const titulo = String(pagina.titulo || f.titulo || '').slice(0, 160);
+    const melhores = (await ordenar(`${foco || ''} ${pergunta}`, pedacosComSecao(pagina.texto).map(({ texto, secao }) => ({ texto, contexto: [titulo, secao].filter(Boolean).join(' › ') })), { embed, maximo: 4 })).filter((m, i) => i === 0 || m.nota >= 0.2);
     // o que esta página trouxe (28/10): a voz narra a pesquisa ("achei…", "esse outro diz…") — renderer/fala.js
     if (melhores[0]?.texto) emit('achado', { titulo: String(f.titulo || '').slice(0, 140), site: dominio(f.url), trecho: String(melhores[0].texto).replace(/\s+/g, ' ').slice(0, 320) });
     f.trechos.push(...melhores.map((m) => m.texto).filter((t) => !f.trechos.includes(t)));

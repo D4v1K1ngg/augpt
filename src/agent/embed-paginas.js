@@ -22,7 +22,8 @@ const ollama = require('../llm/ollama');
 
 // prefixos de busca de cada modelo (o embeddinggemma foi treinado com eles) e o peso da palavra exata
 const PERFIS = [
-  { re: /embeddinggemma/i, consulta: 'task: search result | query: ', texto: 'title: none | text: ', pesoPalavras: 0 },
+  // o embeddinggemma foi treinado com o título do documento no lugar do "none" (08/12: o título da página › a seção)
+  { re: /embeddinggemma/i, consulta: 'task: search result | query: ', texto: 'title: none | text: ', comTitulo: (titulo) => `title: ${titulo} | text: `, pesoPalavras: 0 },
   { re: /bge-m3|qwen3-embedding/i, consulta: '', texto: '', pesoPalavras: 0 },
 ];
 const PADRAO = { consulta: '', texto: '', pesoPalavras: 0.5 };
@@ -50,7 +51,8 @@ async function modeloDasPaginas(config = {}) {
 async function embedDasPaginas(config = {}, { signal, reranker = null } = {}) {
   const modelo = await modeloDasPaginas(config);
   const perfil = PERFIS.find((p) => p.re.test(modelo)) || PADRAO;
-  const embed = (textos) => ollama.embed({ host: config.host, model: modelo, input: textos.map((t, i) => (i === 0 ? perfil.consulta : perfil.texto) + t), signal });
+  const prefixo = (titulo) => (!titulo ? perfil.texto : perfil.comTitulo ? perfil.comTitulo(titulo) : `${perfil.texto}${titulo}\n`);
+  const embed = (textos, { titulos = [] } = {}) => ollama.embed({ host: config.host, model: modelo, input: textos.map((t, i) => (i === 0 ? perfil.consulta : prefixo(titulos[i])) + t), signal });
   embed.modelo = modelo;
   embed.pesoPalavras = perfil.pesoPalavras;
   if (reranker && config.reranker === true && reranker.instalado()) {

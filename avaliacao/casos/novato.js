@@ -32,16 +32,21 @@ module.exports = [
     },
   },
   {
-    nome: 'novato — a voz oferecida na boas-vindas: um botão instala o reconhecimento de fala, a escuta do nome e a voz, e liga o "Ei Jarvis"; o tamanho total; o nome que a escuta usa',
+    nome: 'novato (08/12) — a boas-vindas só pede o modelo principal (recomendado já marcado, baixa no clique); o motor, os modelos de apoio e a busca baixam sozinhos, um de cada vez, com o tamanho e o porquê; a voz e os outros extras ficam em Ajustes',
     tipo: 'unidade',
     executar() {
       const bv = ler('renderer/boas-vindas.js');
+      const html = ler('renderer/index.html');
+      const main = ler('electron/main.js');
       return [
-        /titulo: t\('Falar com o AuGPT'\)/.test(bv) && bv.indexOf("t('Falar com o AuGPT')") < bv.indexOf("t('Busca na web (SearXNG embutido)')") || 'o primeiro dos opcionais',
-        /await api\.ditado\.instalar\(\)[\s\S]{0,300}await api\.ditado\.instalarEscuta\([\s\S]{0,300}await api\.voz\.instalar\(\)[\s\S]{0,200}api\.config\.set\(\{ ouvirChamada: true \}\)/.test(bv) || 'as três instalações e a escuta ligada',
-        /window\.escutaPorVoz\?\.nome\?\.\(\)/.test(bv) || 'o nome da escuta',
-        /\(megas \/ 1024\)\.toFixed\(1\)/.test(bv) || 'tamanho total',
-        /\[bv\.voz, bv\.ditado\] = await Promise\.all/.test(bv) || 'confere o que já está instalado',
+        /function essenciais\(e\)[\s\S]{0,1600}chave: 'motor'[\s\S]{0,600}rec\.embedding[\s\S]{0,300}rec\.memoria[\s\S]{0,200}chave: 'busca'/.test(bv) || 'o conteúdo adicional: motor, embedding, memória e busca',
+        ['o programa que roda os modelos', 'lê as páginas da pesquisa', 'guarda a memória entre as conversas', 'pesquisa em vários buscadores'].every((p) => bv.includes(p)) || 'cada item diz para quê',
+        /tamanho: `\$\{motor\.programaMB\} MB`/.test(bv) && /programaMB: nvidia \? 580 : 40/.test(main) || 'o tamanho do motor (CUDA ou Vulkan)',
+        /const proximo = fila\.find\(\(x\) => x\.baixar && !x\.feito && !bv\.falhou\[x\.chave\]\)/.test(bv) || 'um de cada vez, pulando o que falhou',
+        /bv\.modeloConfirmado && \(e\.motor \|\| e\.ollama\.online\)/.test(bv) || 'o modelo principal só depois do clique',
+        /if \(bv\.passo === 2\) prepararSozinho\(\);/.test(bv) || 'começa sozinho ao chegar no passo 2',
+        !/api\.voz\.instalar|api\.componentes\.instalar(Ytdlp|Tesseract|Imagem)|bvOpcionais/.test(bv + html) || 'sem os opcionais na boas-vindas',
+        /Ajustes → Componentes, quando quiser/.test(bv) || 'diz onde estão os extras',
       ];
     },
   },

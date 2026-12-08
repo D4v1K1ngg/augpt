@@ -2368,12 +2368,13 @@ ipcMain.handle('mcp:reconnect', () => conectarMCP());
 // Alternativa ao Docker/instalação manual: baixa um Python (Windows) ou usa o
 // do sistema (Linux/Mac) + o código do SearXNG, e sobe como um processo local
 // gerenciado pelo app. É a única parte do AuGPT que fala com a internet fora
-// do Ollama — só quando o usuário pede a instalação, nunca sozinho.
+// do Ollama — instala pelo conteúdo adicional da boas-vindas (que diz o que é e o porquê) ou
+// pelo botão em Ajustes.
 
 /* ------------------------------ boas-vindas (15/10) ------------------------------ */
 // Tela de boas-vindas: verifica o computador, o Ollama, os modelos e a busca
-// embutida; instala o que faltar SÓ quando o usuário clica (cada botão é a
-// confirmação). Ver src/verificador-de-hardware.js e src/instalador-ollama.js.
+// embutida. Desde 08/12 o conteúdo adicional (motor, modelos de apoio, busca) baixa
+// sozinho na tela, com o porquê de cada um; o modelo principal, no clique (renderer/boas-vindas.js).
 
 ipcMain.handle('boasVindas:verificar', async () => {
   const computador = await verificadorDeHardware.verificarComputador();
@@ -2394,7 +2395,9 @@ ipcMain.handle('boasVindas:verificar', async () => {
     const doOllama = modelosDoOllama(pastaDoOllama({ config: config.data })).filter((m) => m.compativel);
     const baixados = require('../src/llm/baixar-modelos').baixados(pasta);
     modelos = [...new Set([...modelos, ...baixados.map((m) => m.nome), ...doOllama.map((m) => m.nome)])];
-    motor = { pasta, livreGB: verificadorDeHardware.espacoLivreGB(pasta), doOllama: doOllama.length, programa: Boolean(llamaServerDoMotor()) };
+    // o programa que vem com o primeiro modelo (ollama:pull): a versão CUDA nas placas NVIDIA (~580 MB), a Vulkan nas outras (~40 MB)
+    const nvidia = (computador.gpus || []).some((g) => g.fonte === 'nvidia-smi');
+    motor = { pasta, livreGB: verificadorDeHardware.espacoLivreGB(pasta), doOllama: doOllama.length, programa: Boolean(llamaServerDoMotor()), nvidia, programaMB: nvidia ? 580 : 40 };
     computador.discoLivreGB = motor.livreGB;
   }
   return {
@@ -2404,9 +2407,6 @@ ipcMain.handle('boasVindas:verificar', async () => {
     ollama: { online: saude.online, instalado: saude.online || ollamaRuntime.localizarBinario().encontrado },
     modelos,
     busca: searxngRuntime.estado(),
-    youtube: { instalado: ytdlp().instalado() },
-    ocr: { instalado: tesseract().instalado(), manual: process.platform !== 'win32' },
-    imagem: { ...recomendarGerador(computador), instalado: gerador().instalado() },
     concluida: config.data.boasVindasConcluida === true,
     plataforma: process.platform,
   };

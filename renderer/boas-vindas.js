@@ -2,8 +2,8 @@
 
 /* Tela de boas-vindas (15/10; refeita em 22/10 em tela cheia e em 3 passos, pedido do Davi).
  *  1. Boas-vindas: o idioma (detectado do Windows, trocável aqui) e o nome (opcional).
- *  2. Seu computador: computador, Ollama e modelos (essencial) e os opcionais. Cada instalação
- *     só começa no clique do botão (é a confirmação do usuário).
+ *  2. Seu computador: a escolha do modelo principal (com a recomendação) e o conteúdo adicional, que
+ *     baixa sozinho mostrando o que é e para quê (08/12). O modelo principal só baixa no clique.
  *  3. Tudo pronto: exemplos para começar.
  * Usa as globais de app*.js: api, $, config, carregarConfig, carregarModelos, FASES_SX_EMBUTIDO.
  * Aparece sozinha na primeira abertura; depois, pelo botão em Ajustes → Geral. */
@@ -13,7 +13,12 @@ const bv = {
   idioma: '', // '' = automático (o do Windows); 'pt' | 'en' quando o usuário escolhe aqui
   estado: null, // resposta de boasVindas:verificar
   escolhido: null, // nome do modelo principal escolhido
-  baixando: null, // nome do modelo sendo baixado
+  modeloConfirmado: false, // clicou em "Baixar" no modelo principal
+  atual: null, // chave do que está baixando agora ('motor' | 'busca' | nome do modelo)
+  progresso: null,
+  preparando: false,
+  feitos: new Set(), // baixados nesta tela (o estado do processo principal só é relido no fim da fila)
+  falhou: {}, // chave → mensagem
   ocupado: false,
 };
 const t = (pt, vars) => (window.i18n ? window.i18n.tr(pt, vars) : pt);
@@ -34,7 +39,7 @@ const gb = (n) => {
   const x = Math.round(n * 10) / 10;
   return `${window.i18n?.idioma === 'en' ? x : String(x).replace('.', ',')} GB`;
 };
-const temModelo = (nome) => (bv.estado?.modelos || []).some((m) => m === nome || m === `${nome}:latest` || m.split(':')[0] === nome && !nome.includes(':'));
+const temModelo = (nome) => bv.feitos.has(nome) || (bv.estado?.modelos || []).some((m) => m === nome || m === `${nome}:latest` || m.split(':')[0] === nome && !nome.includes(':'));
 
 function etapa({ titulo, situacao, texto, corpo = [], acoes = [], progresso = null }) {
   return h(
@@ -81,14 +86,72 @@ window.addEventListener('idioma', () => {
   if (bv.passo === 3) pintarPronto();
 });
 
-/* ============================ passo 2: o computador ============================ */
+/* ============================ passo 2: o modelo principal e o conteúdo adicional ============================ */
+/*
+ * 08/12 (Davi: "deveria-mos apenas deixar a escolha 'com recomendação' para o modelo de IA principal, o restante que 'faz
+ * o augpt funcionar' deveria instalar automaticamente… claro que deveriamos deixar claro o que estamos baixando e o
+ * porque"): a única escolha é o modelo principal. O motor, os dois modelos de apoio e a busca baixam sozinhos ao chegar
+ * neste passo, um de cada vez, cada um com o tamanho e o porquê. Voz, YouTube, texto de imagens e criar imagens ficam
+ * em Ajustes → Componentes.
+ */
+
+const escolhidoDe = (rec) => [rec.principal, ...rec.alternativas].find((m) => m.nome === (bv.escolhido || rec.principal.nome)) || rec.principal;
+
+/** O que faz o AuGPT funcionar, na ordem em que baixa: { chave, titulo, tamanho, porque, feito, baixar } */
+function essenciais(e) {
+  const rec = e.recomendacao;
+  const motor = e.motor;
+  const ollamaOk = Boolean(motor) || e.ollama.online;
+  const modelo = (m, porque) => ({ chave: m.nome, titulo: m.rotulo, tamanho: gb(m.downloadGB), porque, feito: temModelo(m.nome), baixar: ollamaOk ? () => api.ollama.pull(m.nome) : null });
+  return [
+    // o programa vem junto com o primeiro modelo baixado (ollama:pull no processo principal): pronto quando um modelo chega
+    ...(motor
+      ? [{ chave: 'motor', titulo: motor.nvidia ? t('Motor de IA (llama.cpp para placas NVIDIA)') : t('Motor de IA (llama.cpp)'), tamanho: `${motor.programaMB} MB`, porque: t('o programa que roda os modelos de IA dentro do AuGPT'), feito: motor.programa || bv.feitos.size > 0, baixar: null }]
+      : []),
+    modelo(rec.embedding, t('lê as páginas da pesquisa e separa os trechos que respondem à pergunta')),
+    ...(rec.memoria ? [modelo(rec.memoria, t('guarda a memória entre as conversas e procura nos seus arquivos'))] : []),
+    { chave: 'busca', titulo: t('Busca na web (SearXNG)'), tamanho: '~130 MB', porque: t('pesquisa em vários buscadores ao mesmo tempo, sem conta e sem rastreio'), feito: Boolean(e.busca?.instalado) || bv.feitos.has('busca'), baixar: () => api.searxngRuntime.instalar() },
+  ];
+}
+
+/** Baixa o que falta, um de cada vez: o conteúdo adicional sozinho; o modelo principal depois do clique em "Baixar". */
+async function prepararSozinho() {
+  if (bv.preparando || !bv.estado) return;
+  bv.preparando = true;
+  let fez = false;
+  try {
+    for (;;) {
+      const e = bv.estado;
+      const escolhido = escolhidoDe(e.recomendacao);
+      const fila = [...essenciais(e), ...(bv.modeloConfirmado && (e.motor || e.ollama.online) ? [{ chave: escolhido.nome, feito: temModelo(escolhido.nome), baixar: () => api.ollama.pull(escolhido.nome) }] : [])];
+      const proximo = fila.find((x) => x.baixar && !x.feito && !bv.falhou[x.chave]);
+      if (!proximo) break;
+      fez = true;
+      bv.atual = proximo.chave;
+      bv.progresso = { texto: t('Começando…'), porcento: 0 };
+      pintar();
+      const r = await proximo.baixar().catch((err) => ({ ok: false, error: err.message }));
+      if (r?.ok) bv.feitos.add(proximo.chave);
+      else bv.falhou[proximo.chave] = r?.error || t('A instalação falhou.');
+    }
+  } finally {
+    bv.atual = null;
+    bv.progresso = null;
+    bv.preparando = false;
+  }
+  if (fez) await verificar();
+  else pintar();
+}
+
+const tentarDeNovo = (chave) => {
+  delete bv.falhou[chave];
+  prepararSozinho();
+};
 
 function pintar() {
   const e = bv.estado;
   const lista = $('bvEtapas');
-  const opcionais = $('bvOpcionais');
   lista.replaceChildren();
-  opcionais.replaceChildren();
   if (!e) {
     lista.append(h('li', { class: 'bv-carregando' }, t('Verificando o computador…')));
     $('bvIr3').disabled = true;
@@ -115,190 +178,113 @@ function pintar() {
     })
   );
 
-  // 2. motor próprio (03/12): a pasta dos modelos no lugar do Ollama — o llama.cpp vem junto com o primeiro modelo
+  // 2. só sem o motor próprio (quem trocou para o Ollama em Ajustes): o Ollama precisa estar ligado
   const motor = e.motor;
   const ollamaOk = Boolean(motor) || e.ollama.online;
-  if (motor) {
+  if (!motor)
     lista.append(
       etapa({
-        titulo: t('Onde guardar os modelos'),
-        situacao: motor.livreGB != null && motor.livreGB < 10 ? 'aviso' : 'ok',
-        texto: motor.doOllama
-          ? t('Os {n} modelos que o Ollama já baixou são usados direto daqui, sem baixar de novo e sem o Ollama ligado.', { n: motor.doOllama })
-          : t('Os modelos rodam pelo llama.cpp, dentro do AuGPT — não precisa instalar mais nada.'),
-        corpo: [h('p', { class: 'bv-pasta' }, h('code', {}, motor.pasta), motor.livreGB != null ? h('small', {}, ` · ${t('{gb} livres', { gb: gb(motor.livreGB) })}`) : null)],
-        acoes: [h('button', { class: 'btn-secundario', disabled: bv.ocupado, onclick: escolherPasta }, t('Escolher outra pasta'))],
+        titulo: t('Ollama (o programa que roda a IA)'),
+        situacao: ollamaOk ? 'ok' : 'falta',
+        texto: ollamaOk
+          ? t('Instalado e ligado.')
+          : e.ollama.instalado
+            ? t('Instalado, mas desligado.')
+            : e.plataforma === 'win32'
+              ? t('Não está instalado. O AuGPT instala pelo winget (pacote oficial) ou pelo instalador oficial do site ollama.com.')
+              : t('Não está instalado. No Mac e no Linux a instalação pede senha de administrador; clique para ver como instalar.'),
+        progresso: bv.progressoOllama,
+        acoes: ollamaOk
+          ? []
+          : e.ollama.instalado
+            ? [h('button', { class: 'btn-primario', disabled: bv.ocupado, onclick: ligarOllama }, t('Ligar o Ollama'))]
+            : [h('button', { class: 'btn-primario', disabled: bv.ocupado, onclick: instalarOllama }, t('Instalar o Ollama'))],
       })
     );
-  } else lista.append(
-    etapa({
-      titulo: t('Ollama (o programa que roda a IA)'),
-      situacao: ollamaOk ? 'ok' : 'falta',
-      texto: ollamaOk
-        ? t('Instalado e ligado.')
-        : e.ollama.instalado
-          ? t('Instalado, mas desligado.')
-          : e.plataforma === 'win32'
-            ? t('Não está instalado. O AuGPT instala pelo winget (pacote oficial) ou pelo instalador oficial do site ollama.com.')
-            : t('Não está instalado. No Mac e no Linux a instalação pede senha de administrador; clique para ver como instalar.'),
-      progresso: bv.progressoOllama,
-      acoes: ollamaOk
-        ? []
-        : e.ollama.instalado
-          ? [h('button', { class: 'btn-primario', disabled: bv.ocupado, onclick: ligarOllama }, t('Ligar o Ollama'))]
-          : [h('button', { class: 'btn-primario', disabled: bv.ocupado, onclick: instalarOllama }, t('Instalar o Ollama'))],
-    })
-  );
 
-  // 3. modelos
-  const principal = bv.escolhido || rec.principal.nome;
-  const infoDe = (nome) => [rec.principal, ...rec.alternativas].find((m) => m.nome === nome) || rec.principal;
-  const escolhido = infoDe(principal);
-  const linhaModelo = (m, papel) =>
-    h('li', { class: 'bv-modelo' },
-      h('span', { class: 'bv-modelo-nome' }, m.rotulo, h('small', {}, ` ${m.nome} · ${gb(m.downloadGB)}`)),
-      h('span', { class: 'bv-modelo-papel' }, papel),
-      temModelo(m.nome)
-        ? h('span', { class: 'bv-instalado' }, t('instalado ✓'))
-        : h('button', { class: 'btn-secundario', disabled: !ollamaOk || bv.ocupado, onclick: () => baixarModelos([m.nome]) }, bv.baixando === m.nome ? t('baixando…') : t('Baixar'))
-    );
-  const daLista = [escolhido, rec.embedding, ...(rec.memoria ? [rec.memoria] : [])];
-  const faltam = daLista.filter((m) => !temModelo(m.nome)).map((m) => m.nome);
-  const seletor = h('select', { class: 'bv-seletor', 'aria-label': t('Outro modelo principal'), disabled: bv.ocupado },
+  // 3. o modelo principal: a única escolha, já com a recomendação marcada
+  const escolhido = escolhidoDe(rec);
+  const temPrincipal = temModelo(escolhido.nome);
+  const baixandoPrincipal = bv.atual === escolhido.nome;
+  const seletor = h('select', { class: 'bv-seletor', 'aria-label': t('Outro modelo principal'), disabled: baixandoPrincipal },
     ...[rec.principal, ...rec.alternativas].map((m) => {
-      const op = h('option', { value: m.nome }, `${m.rotulo} · ${gb(m.downloadGB)}${m.nome === rec.principal.nome ? t(' · recomendado') : m.cabe === false ? t(' · pesado para este PC') : ''}`);
-      if (m.nome === principal) op.selected = true;
+      const op = h('option', { value: m.nome }, `${m.rotulo} · ${gb(m.downloadGB)}${m.nome === rec.principal.nome ? t(' · recomendado') : m.cabe === false ? t(' · pesado para este PC') : ''}${temModelo(m.nome) ? ' ✓' : ''}`);
+      if (m.nome === escolhido.nome) op.selected = true;
       return op;
     })
   );
   seletor.addEventListener('change', () => {
     bv.escolhido = seletor.value;
+    bv.modeloConfirmado = false;
     pintar();
   });
-  const tamanhoQueFalta = gb(daLista.filter((m) => faltam.includes(m.nome)).reduce((s, m) => s + m.downloadGB, 0));
+  const erroPrincipal = bv.falhou[escolhido.nome];
   lista.append(
     etapa({
-      titulo: t('Modelos de IA'),
-      situacao: faltam.length ? 'falta' : 'ok',
+      titulo: t('Modelo de IA principal'),
+      situacao: temPrincipal ? 'ok' : 'falta',
       texto: t('Recomendado para este PC: {rotulo} — {motivo}.', { rotulo: rec.principal.rotulo, motivo: tt(rec.principal.motivo) }),
-      corpo: [h('ul', { class: 'bv-modelos' }, linhaModelo(escolhido, t('responde e pesquisa')), linhaModelo(rec.embedding, t('escolhe os trechos das páginas')), ...(rec.memoria ? [linhaModelo(rec.memoria, t('memória e busca nos seus arquivos'))] : [])), h('label', { class: 'bv-outro' }, t('Modelo principal: '), seletor)],
-      progresso: bv.progressoModelo,
-      acoes: faltam.length ? [h('button', { class: 'btn-primario', disabled: !ollamaOk || bv.ocupado, onclick: () => baixarModelos(faltam) }, faltam.length === daLista.length ? t('Baixar todos ({gb})', { gb: tamanhoQueFalta }) : t('Baixar o que falta ({gb})', { gb: tamanhoQueFalta }))] : [],
+      corpo: [
+        h('label', { class: 'bv-outro' }, t('Modelo principal: '), seletor),
+        motor ? h('p', { class: 'bv-pasta' }, t('Fica em '), h('code', {}, motor.pasta), motor.livreGB != null ? h('small', {}, ` · ${t('{gb} livres', { gb: gb(motor.livreGB) })} · `) : ' · ', h('button', { class: 'btn-linha', type: 'button', disabled: bv.ocupado || baixandoPrincipal, onclick: escolherPasta }, t('Escolher outra pasta'))) : null,
+        erroPrincipal ? h('p', { class: 'bv-aviso' }, `⚠ ${erroPrincipal}`) : null,
+      ],
+      progresso: baixandoPrincipal ? bv.progresso : null,
+      acoes: temPrincipal || baixandoPrincipal
+        ? []
+        : erroPrincipal
+          ? [h('button', { class: 'btn-primario', onclick: () => tentarDeNovo(escolhido.nome) }, t('Tentar de novo'))]
+          : bv.modeloConfirmado
+            ? [h('span', { class: 'bv-modelo-papel' }, t('na fila — baixa depois do conteúdo adicional'))]
+            : [h('button', { class: 'btn-primario', disabled: !ollamaOk, onclick: () => { bv.modeloConfirmado = true; prepararSozinho(); pintar(); } }, t('Baixar o {rotulo} ({gb})', { rotulo: escolhido.rotulo, gb: gb(escolhido.downloadGB) }))],
     })
   );
 
-  // opcionais: voz (30/10, o primeiro: era a parte mais legal do app e ficava escondida em Ajustes), busca,
-  // YouTube, texto de imagens, criar imagens
-  const voz = bv.voz || {};
-  const dit = bv.ditado || {};
-  // o mesmo nome que a escuta usa ("Ei GPT" quando ninguém escolheu outro; "Jarvis" quando escolheu)
-  const nomeDaChamada = window.escutaPorVoz?.nome?.() || String(config?.nomeDaChamada || '').trim() || 'Ei GPT';
-  const vozPronta = voz.instalada && dit.instalado && dit.escuta && config?.ouvirChamada === true;
-  // o total do que falta baixar ("583 MB" + "190 MB" + "408 MB" → "~1,2 GB")
-  const megas = [dit.instalado ? null : dit.tamanho, dit.escuta ? null : dit.tamanhoDaEscuta, voz.instalada ? null : `${voz.tamanhoMB || 410} MB`]
-    .filter(Boolean).reduce((s, x) => s + (Number(/([\d.,]+)\s*(GB|MB)/i.exec(String(x))?.[1]?.replace(',', '.')) || 0) * (/GB/i.test(String(x)) ? 1024 : 1), 0);
-  const tamanhoDaVoz = megas >= 1024 ? `~${(megas / 1024).toFixed(1).replace('.', ',')} GB` : megas ? `~${Math.round(megas)} MB` : '';
-  opcionais.append(
+  // 4. o conteúdo adicional: baixa sozinho, cada um com o tamanho e o porquê
+  const itens = essenciais(e);
+  const situacaoDe = (x) => {
+    if (x.feito) return h('span', { class: 'bv-instalado' }, t('pronto ✓'));
+    if (bv.falhou[x.chave]) return h('button', { class: 'btn-secundario', title: bv.falhou[x.chave], onclick: () => tentarDeNovo(x.chave) }, t('falhou — tentar de novo'));
+    if (bv.atual === x.chave || (x.chave === 'motor' && bv.atual && bv.atual !== 'busca')) return h('span', { class: 'bv-modelo-papel' }, t('baixando…'));
+    if (!x.baixar && x.chave !== 'motor') return h('span', { class: 'bv-modelo-papel' }, t('precisa do Ollama ligado'));
+    return h('span', { class: 'bv-modelo-papel' }, t('na fila'));
+  };
+  const erros = itens.filter((x) => bv.falhou[x.chave]);
+  lista.append(
     etapa({
-      titulo: t('Falar com o AuGPT'),
-      situacao: vozPronta ? 'ok' : 'opcional',
-      texto: vozPronta
-        ? t('Pronto — diga "{nome}, vai chover amanhã?" e ele responde em voz alta. Para ele reconhecer melhor a sua voz, faça o treino em Ajustes → "Treinar minha voz".', { nome: nomeDaChamada })
-        : t('Opcional: converse falando, como com um assistente de filme — "{nome}, vai chover amanhã?" — e ouça a resposta numa voz natural. Tudo roda no seu computador. Baixa o reconhecimento de fala e a voz ({tamanho}).', { nome: nomeDaChamada, tamanho: tamanhoDaVoz || '~600 MB' }),
-      progresso: bv.progressoVoz,
-      acoes: vozPronta ? [] : [h('button', { class: 'btn-secundario', disabled: bv.ocupado, onclick: instalarVoz }, t('Instalar a voz'))],
+      titulo: t('Conteúdo adicional'),
+      situacao: itens.every((x) => x.feito) ? 'ok' : erros.length ? 'aviso' : 'falta',
+      texto: t('Baixa sozinho, um de cada vez: é o que faz o AuGPT funcionar. Tudo vem dos sites oficiais e fica neste computador.'),
+      corpo: [
+        h('ul', { class: 'bv-modelos' },
+          ...itens.map((x) => h('li', { class: 'bv-modelo' }, h('span', { class: 'bv-modelo-nome' }, x.titulo, h('small', {}, ` · ${x.tamanho}`), h('br'), h('small', {}, x.porque)), situacaoDe(x)))
+        ),
+        ...erros.map((x) => h('p', { class: 'bv-aviso' }, `⚠ ${x.titulo}: ${bv.falhou[x.chave]}`)),
+      ],
+      progresso: itens.some((x) => x.chave === bv.atual) ? bv.progresso : null,
     })
   );
-  const busca = e.busca || {};
-  opcionais.append(
-    etapa({
-      titulo: t('Busca na web (SearXNG embutido)'),
-      situacao: busca.instalado ? 'ok' : 'opcional',
-      texto: busca.instalado
-        ? t('Instalada — o AuGPT pesquisa em vários buscadores ao mesmo tempo.')
-        : t('Recomendada: um buscador próprio que consulta vários sites de busca de uma vez (baixa Python e o SearXNG, cerca de 130 MB). Sem ela, o AuGPT usa buscadores de reserva, com resultados piores.'),
-      progresso: bv.progressoBusca,
-      acoes: busca.instalado ? [] : [h('button', { class: 'btn-secundario', disabled: bv.ocupado, onclick: instalarBusca }, t('Instalar a busca'))],
-    })
-  );
-  // 25/11 (Davi: "um aviso nas boas-vindas para dizer que o augpt usa o tev1 para as buscas web e que daria para usar sem
-  // ele também, porém com menos qualidade"): o Tev1 julga cada site da pesquisa (src/agent/tipo-de-fonte.js) e escolhe o
-  // caminho do pedido. Placa de 14 GB ou mais: o 4B (84% de acerto nos sites) e o 0.8B para quando a placa estiver cheia;
-  // menos: só o 0.8B (66%; na placa ou na CPU — src/agent/tev1-da-placa.js). Desde 25/11 o padrão é o modelo principal (85%,
-  // sem modelo a mais): o passo diz que está pronto e o Tev1 vira a alternativa dos Ajustes
-  // menos: só o 0.8B (66%; na placa ou na CPU — src/agent/tev1-da-placa.js)
-  const vramMax = Math.max(0, ...((e.computador?.gpus || []).map((g) => Number(g.vramGB) || 0)));
-  // com o motor próprio o Tev1 ainda vem só do Ollama (03/12): o passo some
-  const tev1s = motor ? [] : vramMax >= 14 ? [{ nome: 'tev1', gb: 4.5 }, { nome: 'tev1:0.8b', gb: 0.8 }] : [{ nome: 'tev1:0.8b', gb: 0.8 }];
-  const tev1Falta = tev1s.filter((m) => !temModelo(m.nome));
-  const tev1Algum = temModelo('tev1') || temModelo('tev1:0.8b');
-  if (!motor) opcionais.append(
-    etapa({
-      titulo: t('Escolha das fontes da pesquisa'),
-      situacao: 'ok',
-      texto: tev1Algum
-        ? t('Pronto — o modelo principal julga cada site que a pesquisa abre (teste de verdade, fórum, notícia, loja ou lista de propaganda) e as respostas usam as fontes melhores primeiro. O Tev1 está instalado: em Ajustes → Pesquisa → "Quem julga as fontes da pesquisa", dá para passar essa tarefa para ele.')
-        : t('Pronto, sem instalar nada: o modelo principal julga cada site que a pesquisa abre — teste de verdade, fórum, notícia, loja ou lista de propaganda — para a resposta usar as fontes melhores (nos testes, acertou 85% dos sites; regras fixas, 48%). Opcional: o Tev1, um modelo pequeno feito só para decidir, pode fazer isso no lugar dele (Ajustes → Pesquisa), útil com um modelo principal mais fraco.'),
-      progresso: tev1Falta.some((m) => m.nome === bv.baixando) ? bv.progressoModelo : null,
-      acoes: tev1Falta.length ? [h('button', { class: 'btn-secundario', disabled: !ollamaOk || bv.ocupado, onclick: () => baixarModelos(tev1Falta.map((m) => m.nome)) }, t('Baixar o Tev1 ({gb})', { gb: gb(tev1Falta.reduce((s, m) => s + m.gb, 0)) }))] : [],
-    })
-  );
-  const youtube = e.youtube || {};
-  opcionais.append(
-    etapa({
-      titulo: t('Vídeos do YouTube (yt-dlp)'),
-      situacao: youtube.instalado ? 'ok' : 'opcional',
-      texto: youtube.instalado
-        ? t('Instalado — o agente lê a legenda e os comentários de vídeos, sem baixá-los.')
-        : t('Opcional: deixa o agente "assistir" a reviews e tutoriais lendo a legenda e os comentários (o vídeo não é baixado). Baixa o yt-dlp oficial, 18 MB, com o SHA-256 conferido.'),
-      progresso: bv.progressoYoutube,
-      acoes: youtube.instalado ? [] : [h('button', { class: 'btn-secundario', disabled: bv.ocupado, onclick: instalarYoutube }, t('Instalar o yt-dlp'))],
-    })
-  );
-  const ocr = e.ocr || {};
-  opcionais.append(
-    etapa({
-      titulo: t('Texto de imagens (Tesseract)'),
-      situacao: ocr.instalado ? 'ok' : 'opcional',
-      texto: ocr.instalado
-        ? t('Instalado — o texto das imagens anexadas é lido letra a letra, sem internet.')
-        : t('Opcional: lê o texto de prints, documentos e notas fiscais que você anexar, sem IA e sem internet (cerca de 50 MB, pelo winget; o Windows pode pedir permissão).'),
-      progresso: bv.progressoOcr,
-      acoes: ocr.instalado || ocr.manual ? [] : [h('button', { class: 'btn-secundario', disabled: bv.ocupado, onclick: instalarOcr }, t('Instalar o Tesseract'))],
-    })
-  );
-  const img = e.imagem || {};
-  opcionais.append(
-    etapa({
-      titulo: t('Criar imagens (FLUX.2 Klein)'),
-      situacao: img.instalado ? 'ok' : 'opcional',
-      texto: img.instalado
-        ? t('Instalado — peça "crie uma imagem de…" e ela é feita no seu computador.')
-        : img.pode
-          ? t('Opcional: cria imagens no seu computador, sem internet. {motivo}. Cerca de {gb} de download.', { motivo: `${tt(img.motivo).charAt(0).toUpperCase()}${tt(img.motivo).slice(1)}`, gb: gb(img.downloadGB || 6) })
-          : t('Não disponível neste computador: {motivo}.', { motivo: tt(img.motivo) }),
-      progresso: bv.progressoImagem,
-      acoes: img.instalado || !img.pode ? [] : [h('button', { class: 'btn-secundario', disabled: bv.ocupado, onclick: instalarImagem }, t('Instalar o gerador de imagens'))],
-    })
-  );
+  lista.append(h('li', { class: 'bv-nota' }, t('Voz, vídeos do YouTube, texto de imagens e criar imagens são opcionais: ficam em Ajustes → Componentes, quando quiser.')));
 
-  const pronto = ollamaOk && temModelo(escolhido.nome) && temModelo(rec.embedding.nome);
-  $('bvIr3').disabled = !pronto || bv.ocupado;
-  $('bvFalta').textContent = pronto ? '' : motor ? t('Falta o essencial: os dois modelos. Dá para pular e preparar depois em Ajustes.') : t('Falta o essencial: o Ollama ligado e os dois modelos. Dá para pular e preparar depois em Ajustes.');
+  const pronto = ollamaOk && temPrincipal && temModelo(rec.embedding.nome);
+  $('bvIr3').disabled = !pronto;
+  $('bvFalta').textContent = pronto ? '' : bv.preparando ? t('Baixando — dá para continuar quando o modelo principal terminar.') : motor ? t('Falta o modelo principal. Dá para pular e preparar depois em Ajustes.') : t('Falta o essencial: o Ollama ligado e os dois modelos. Dá para pular e preparar depois em Ajustes.');
 }
 
 async function verificar() {
-  bv.estado = null;
-  pintar();
+  // durante os downloads a fila lê o estado: confere de novo sem apagar o que está na tela
+  if (!bv.preparando) {
+    bv.estado = null;
+    pintar();
+  }
   try {
     bv.estado = await api.boasVindas.verificar();
-    // a voz e o reconhecimento de fala (o cartão "Falar com o AuGPT")
-    [bv.voz, bv.ditado] = await Promise.all([api.voz.estado().catch(() => ({})), api.ditado.estado().catch(() => ({}))]);
   } catch (err) {
-    $('bvEtapas').replaceChildren(h('li', { class: 'bv-etapa falta' }, h('i', { class: 'bv-marca' }), h('div', { class: 'bv-conteudo' }, h('b', {}, t('Não consegui verificar o computador')), h('p', {}, String(err.message || err)))));
+    if (!bv.estado) $('bvEtapas').replaceChildren(h('li', { class: 'bv-etapa falta' }, h('i', { class: 'bv-marca' }), h('div', { class: 'bv-conteudo' }, h('b', {}, t('Não consegui verificar o computador')), h('p', {}, String(err.message || err)))));
     return;
   }
   pintar();
+  if (bv.passo === 2) prepararSozinho();
 }
 
 async function ocupar(tarefa) {
@@ -328,90 +314,21 @@ const ligarOllama = () =>
     bv.progressoOllama = r.ok ? null : { texto: r.error || t('O Ollama não respondeu.'), porcento: 0 };
   });
 
-const escolherPasta = () =>
-  ocupar(async () => {
-    await api.boasVindas.escolherPastaModelos();
-  });
-
-const baixarModelos = (nomes) =>
-  ocupar(async () => {
-    for (const nome of nomes) {
-      bv.baixando = nome;
-      bv.progressoModelo = { texto: t('{nome}: preparando…', { nome }), porcento: 0 };
-      pintar();
-      const r = await api.ollama.pull(nome);
-      if (!r.ok) {
-        bv.progressoModelo = { texto: `${nome}: ${r.error || 'falhou'}`, porcento: 0 };
-        break;
-      }
-      bv.progressoModelo = { texto: t('{nome}: pronto', { nome }), porcento: 100 };
-    }
-    bv.baixando = null;
-  });
-
-const instalacao = (chave, chamar, feito) =>
-  ocupar(async () => {
-    bv[chave] = { texto: t('Começando…'), porcento: 5 };
-    pintar();
-    const r = await chamar();
-    bv[chave] = r.ok ? { texto: t(feito), porcento: 100 } : { texto: r.error || t('A instalação falhou.'), porcento: 0 };
-  });
-const instalarBusca = () => instalacao('progressoBusca', () => api.searxngRuntime.instalar(), 'Busca instalada.');
-const instalarYoutube = () => instalacao('progressoYoutube', () => api.componentes.instalarYtdlp(), 'yt-dlp instalado.');
-const instalarOcr = () => instalacao('progressoOcr', () => api.componentes.instalarTesseract(), 'Tesseract instalado.');
-const instalarImagem = () => instalacao('progressoImagem', () => api.componentes.instalarImagem(), 'Gerador de imagens instalado.');
-/*
- * A voz numa tacada só (30/10, análise do novato): o reconhecimento de fala (Whisper), o modelo da escuta do nome e a
- * voz (Kokoro) — antes eram três botões em dois lugares de Ajustes — e já liga o "Ei Jarvis".
- */
-const instalarVoz = () =>
-  ocupar(async () => {
-    bv.instalandoVoz = true;
-    const passo = (n, texto, porcento) => {
-      bv.progressoVoz = { texto: `${n} de 3 · ${texto}`, porcento };
-      pintar();
-    };
-    try {
-      const d = await api.ditado.estado().catch(() => ({}));
-      if (!d.instalado) {
-        passo(1, t('reconhecimento de fala…'), 5);
-        const r = await api.ditado.instalar();
-        if (!r?.ok) throw new Error(r?.error || t('A instalação falhou.'));
-      }
-      if (!d.escuta) {
-        passo(2, t('a escuta do nome…'), 40);
-        const r = await api.ditado.instalarEscuta(config?.escutaModelo === 'base' ? 'base' : 'small');
-        if (!r?.ok) throw new Error(r?.error || t('A instalação falhou.'));
-      }
-      const v = await api.voz.estado().catch(() => ({}));
-      if (!v.instalada) {
-        passo(3, t('a voz do AuGPT…'), 60);
-        const r = await api.voz.instalar();
-        if (!r?.ok) throw new Error(r?.error || t('A instalação falhou.'));
-      }
-      config = await api.config.set({ ouvirChamada: true });
-      await window.escutaPorVoz?.ligar();
-      window.vozNosAjustes?.pintar();
-      bv.progressoVoz = { texto: t('Voz instalada e escuta ligada.'), porcento: 100 };
-    } catch (err) {
-      bv.progressoVoz = { texto: String(err.message || err), porcento: 0 };
-    } finally {
-      bv.instalandoVoz = false;
-    }
-  });
+// a pasta vale para os próximos downloads (o modelo principal, o maior); confere sem parar a fila
+const escolherPasta = async () => {
+  const r = await api.boasVindas.escolherPastaModelos();
+  if (r?.ok) bv.estado = await api.boasVindas.verificar().catch(() => bv.estado);
+  pintar();
+};
 
 // progresso que chega do processo principal (canal genérico, ver app-eventos.js api.onEvent)
 window.boasVindasEvento = (canal, dados = {}) => {
   if ($('boasVindas').hidden) return;
   if (canal === 'ollama-instalacao-progresso') bv.progressoOllama = { texto: dados.texto, porcento: dados.porcento ?? bv.progressoOllama?.porcento ?? 30 };
-  else if (canal === 'ollama-pull-progresso' && bv.baixando) {
+  else if (canal === 'ollama-pull-progresso' && bv.atual) {
     const pct = dados.total && dados.completed != null ? Math.min(100, Math.round((dados.completed / dados.total) * 100)) : null;
-    bv.progressoModelo = { texto: `${bv.baixando}: ${pct != null ? `${pct}%` : dados.status || '…'}`, porcento: pct ?? bv.progressoModelo?.porcento ?? 0 };
-  } else if (canal === 'imagem-progresso') bv.progressoImagem = { texto: dados.texto, porcento: dados.porcento ?? bv.progressoImagem?.porcento ?? 10 };
-  else if (canal === 'tesseract-progresso') bv.progressoOcr = { texto: dados.texto, porcento: 50 };
-  else if (canal === 'ytdlp-progresso') bv.progressoYoutube = { texto: dados.texto, porcento: 50 };
-  else if ((canal === 'ditado-progresso' || canal === 'voz-progresso') && bv.instalandoVoz && dados.texto) bv.progressoVoz = { texto: `${(bv.progressoVoz?.texto || '').split(' · ')[0]} · ${dados.texto}`, porcento: bv.progressoVoz?.porcento ?? 10 };
-  else if (canal === 'runtime-searxng-progresso') bv.progressoBusca = { texto: (typeof FASES_SX_EMBUTIDO !== 'undefined' && FASES_SX_EMBUTIDO[dados.fase]) || dados.fase, porcento: 50 };
+    bv.progresso = { texto: dados.status || (pct != null ? `${pct}%` : '…'), porcento: pct ?? bv.progresso?.porcento ?? 0 };
+  } else if (canal === 'runtime-searxng-progresso' && bv.atual === 'busca') bv.progresso = { texto: (typeof FASES_SX_EMBUTIDO !== 'undefined' && FASES_SX_EMBUTIDO[dados.fase]) || dados.fase, porcento: 50 };
   else return;
   pintar();
 };
@@ -442,8 +359,10 @@ function irPara(passo) {
   });
   $('boasVindas').scrollTop = 0;
   if (passo === 2) {
-    if (bv.estado) pintar(); // refeito no idioma de agora
-    else verificar();
+    if (bv.estado) {
+      pintar(); // refeito no idioma de agora
+      prepararSozinho();
+    } else verificar();
   }
   if (passo === 3) pintarPronto();
 }
@@ -512,7 +431,10 @@ $('bvIr2').addEventListener('click', () => irPara(2));
 $('bvIr3').addEventListener('click', () => irPara(3));
 $('bvVoltar1').addEventListener('click', () => irPara(1));
 $('bvVoltar2').addEventListener('click', () => irPara(2));
-$('bvVerificar').addEventListener('click', verificar);
+$('bvVerificar').addEventListener('click', () => {
+  bv.falhou = {};
+  verificar();
+});
 $('bvNome').addEventListener('keydown', (e) => e.key === 'Enter' && irPara(2));
 // pular também conta como visto: não abre de novo sozinha (continua em Ajustes); guarda o nome e o idioma
 $('bvPular').addEventListener('click', () => concluir());

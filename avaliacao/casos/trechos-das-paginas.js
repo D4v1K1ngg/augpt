@@ -127,4 +127,39 @@ module.exports = [
       }
     },
   },
+  {
+    nome: 'trechos (08/12, Davi: "liga os títulos aos trechos"): cada pedaço sabe a seção de onde veio; o embeddinggemma recebe "title: <página> › <seção>" no lugar de "title: none" (a pergunta continua com o prefixo de busca); sem contexto, como era; o núcleo liga isso nas páginas lidas',
+    tipo: 'unidade',
+    async executar() {
+      const fs = require('fs');
+      const path = require('path');
+      const { pedacosComSecao } = require('../../src/agent/nucleo/ranking');
+      const texto = `${'Introdução do artigo. '.repeat(40)}\n\n## Seção A\n\n${'Conteúdo da seção A. '.repeat(120)}\n\n## Seção B\n\n${'Conteúdo da seção B. '.repeat(60)}`;
+      const ps = pedacosComSecao(texto);
+      const original = ollama.embed;
+      const entradas = [];
+      ollama.embed = async ({ input }) => {
+        entradas.push(input);
+        return input.map((_, i) => [1, i]);
+      };
+      try {
+        const embed = await embedDasPaginas({ embedPaginas: 'embeddinggemma:300m', embedModel: 'embeddinggemma:300m', host: 'x' });
+        embed.modelo = 'embeddinggemma:300m';
+        await ordenar('pergunta', [{ texto: 'trecho com seção', contexto: 'Página X › Seção A' }, { texto: 'trecho sem seção' }], { embed });
+        await ordenar('pergunta', [{ texto: 'sem contexto nenhum' }], { embed });
+      } finally {
+        ollama.embed = original;
+      }
+      const [com, sem] = entradas;
+      const nucleo = fs.readFileSync(path.join(__dirname, '../../src/agent/nucleo/index.js'), 'utf8');
+      return [
+        (ps[0].secao === '' && ps.some((p) => p.secao === 'Seção A' && !p.texto.includes('## Seção A')) && ps.at(-1).secao === 'Seção B') || JSON.stringify(ps.map((p) => p.secao)),
+        com?.[0] === 'task: search result | query: pergunta' || com?.[0],
+        com?.[1] === 'title: Página X › Seção A | text: trecho com seção' || com?.[1],
+        com?.[2] === 'title: none | text: trecho sem seção' || com?.[2],
+        sem?.[1] === 'title: none | text: sem contexto nenhum' || sem?.[1],
+        /pedacosComSecao\(pagina\.texto\)\.map\(\(\{ texto, secao \}\) => \(\{ texto, contexto: \[titulo, secao\]/.test(nucleo) || 'o núcleo usa os títulos',
+      ];
+    },
+  },
 ];

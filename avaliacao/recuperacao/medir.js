@@ -23,22 +23,37 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { ordenar, pedacos } = require('../../src/agent/nucleo/ranking');
+const { ordenar, pedacos, pedacosComSecao } = require('../../src/agent/nucleo/ranking');
 const { embedDasPaginas } = require('../../src/agent/embed-paginas');
 const { rerankerDe } = require('../../src/reranker');
 
 const dados = process.env.AUGPT_DADOS || path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'AuGPT');
 const config = { host: 'http://127.0.0.1:11434', embedModel: 'nomic-embed-text', ...JSON.parse(fs.readFileSync(path.join(dados, 'config.json'), 'utf8')) };
 const { paginas: urls, perguntas } = require('./perguntas.json');
+// motor próprio (08/12): os embeddings pelo llama.cpp, como no app (electron/main.js, aplicarMotor) — sem o Ollama no ar
+if (config.motor === 'llamacpp') {
+  const llamacpp = require('../../src/llm/llamacpp');
+  const { pastaDoOllama, modelosDoOllama } = require('../../src/llm/modelos-do-ollama');
+  const pastaOllama = pastaDoOllama({ config });
+  const baixados = require('../../src/llm/baixar-modelos').baixados(config.pastaModelos || path.join(path.dirname(pastaOllama), 'modelos-gguf'));
+  const doOllama = modelosDoOllama(pastaOllama).filter((m) => m.compativel && !baixados.some((b) => b.nome === m.nome));
+  const comp = path.join(dados, 'componentes');
+  const exe = [config.llamaServer, ...['llamacpp-cuda', 'llamacpp', 'reranker'].map((c) => path.join(comp, c, 'bin', 'llama-server.exe'))].find((p) => p && fs.existsSync(p));
+  llamacpp.definirMotor({ ativo: true, exe, importados: [...baixados, ...doOllama], numCtx: config.numCtx });
+}
 const norm = (t) => String(t).replace(/\s+/g, ' ').toLowerCase();
 
+const titulos = {};
 function lerDoCache(url) {
   const pasta = path.join(dados, 'cache-paginas');
   // o nome do arquivo é o sha1 da chave (src/tools/web.js); sem saber a chave, procura pelo url dentro
   for (const f of fs.readdirSync(pasta)) {
     try {
       const j = JSON.parse(fs.readFileSync(path.join(pasta, f), 'utf8'));
-      if (j.url === url) return j.pagina?.texto || '';
+      if (j.url === url || j.url === require('../../src/tools/web').chaveDaPagina(url)) {
+        titulos[url] = j.pagina?.titulo || '';
+        return j.pagina?.texto || '';
+      }
     } catch {
       /* arquivo do cache ilegível: segue */
     }
@@ -47,19 +62,31 @@ function lerDoCache(url) {
 }
 
 (async () => {
-  const textos = urls.map(lerDoCache);
+  let textos = urls.map(lerDoCache);
+  // 08/12: páginas que saíram do cache são lidas de novo pelo leitor do app (e voltam para o cache) — antes a régua ficava 0/0
+  if (textos.some((t) => !t)) {
+    const web = require('../../src/tools/web');
+    const ctx = { dirCachePaginas: path.join(dados, 'cache-paginas'), config: { ...config, cachePaginasDias: Math.max(30, Number(config.cachePaginasDias) || 0) }, estado: {}, emit: () => {} };
+    await Promise.all(urls.map((u, i) => (textos[i] ? null : web.lerComCache(u, ctx).catch(() => null))));
+    textos = urls.map(lerDoCache);
+  }
   const faltam = urls.filter((_, i) => !textos[i]);
   if (faltam.length) console.log(`atenção: ${faltam.length} página(s) fora do cache, as perguntas delas ficam de fora:\n  ${faltam.join('\n  ')}`);
   const validas = perguntas.filter((q) => textos[q.p]);
   const trechosDe = textos.map((t, i) => pedacos(t).map((texto, k) => ({ texto, pagina: i, k })));
+  // 08/12: os mesmos pedaços com o título da página › a seção (src/agent/nucleo/ranking.js, pedacosComSecao)
+  const comTitulos = textos.map((t, i) => pedacosComSecao(t).map(({ texto, secao }, k) => ({ texto, pagina: i, k, contexto: [titulos[urls[i]], secao].filter(Boolean).join(' › ') })));
   const reranker = rerankerDe(dados);
   const variantes = [
     ['nomic + palavra exata (como era)', { ...config, embedPaginas: 'nomic-embed-text', reranker: false }],
     ['embeddinggemma', { ...config, embedPaginas: 'embeddinggemma:300m', reranker: false }],
     ...(reranker?.instalado() ? [['embeddinggemma + reranker', { ...config, embedPaginas: 'embeddinggemma:300m', reranker: true }]] : []),
+    ['embeddinggemma + títulos', { ...config, embedPaginas: 'embeddinggemma:300m', reranker: false }, true],
+    ...(reranker?.instalado() ? [['embeddinggemma + títulos + reranker', { ...config, embedPaginas: 'embeddinggemma:300m', reranker: true }, true]] : []),
   ];
   if (!reranker?.instalado()) console.log('(o reranker não está instalado: Ajustes → Componentes)');
-  for (const [nome, cfg] of variantes) {
+  for (const [nome, cfg, usarTitulos] of variantes) {
+    const fonte = usarTitulos ? comTitulos : trechosDe;
     const embed = await embedDasPaginas(cfg, { reranker });
     const t0 = Date.now();
     const linha = [];
@@ -69,7 +96,7 @@ function lerDoCache(url) {
       let a5 = 0;
       for (const q of validas) {
         const pags = cenario === 'pagina' ? [q.p] : cenario === 'tema' ? [...new Set(perguntas.filter((x) => x.tema === q.tema).map((x) => x.p))] : textos.map((_, i) => i);
-        const ordem = await ordenar(q.q, pags.flatMap((i) => trechosDe[i]), { embed, maximo: 5 });
+        const ordem = await ordenar(q.q, pags.flatMap((i) => fonte[i]), { embed, maximo: 5 });
         const pos = ordem.findIndex((it) => norm(it.texto).includes(norm(q.agulha)));
         if (pos === 0) a1 += 1;
         if (pos >= 0) a5 += 1;

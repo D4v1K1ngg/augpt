@@ -43,6 +43,23 @@ function pedacos(texto, { tamanho = 1000, sobra = 100 } = {}) {
   return saida;
 }
 
+/**
+ * Os pedaços com a seção de onde vieram (08/12, Davi: "ver se os dados vêm com os títulos"): o texto das páginas guarda
+ * os títulos ("## The catch: it can lower your boost clocks"), mas 57% dos pedaços do cache não tinham título nenhum
+ * dentro — o do meio de uma seção perdia do que ela tratava. `secao` é o último título antes do começo do pedaço.
+ */
+function pedacosComSecao(texto, opcoes) {
+  const t = String(texto || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  const titulos = [...t.matchAll(/^#{1,4}[ \t]+(.+)$/gm)].map((m) => ({ em: m.index, nome: m[1].trim().slice(0, 120) }));
+  let desde = 0;
+  return pedacos(t, opcoes).map((p) => {
+    const inicio = Math.max(0, t.indexOf(p.slice(0, 60), desde));
+    desde = inicio + 1;
+    const secao = titulos.filter((h) => h.em <= inicio + 2).pop()?.nome || '';
+    return { texto: p, secao };
+  });
+}
+
 /** Nota BM25 de cada documento para a consulta. */
 function bm25(consulta, documentos, { k1 = 1.5, b = 0.75 } = {}) {
   const q = [...new Set(termos(consulta))];
@@ -95,7 +112,9 @@ async function ordenar(consulta, itens, { embed = null, peso = 0.5, maximo = Inf
   let cossenos = null;
   if (embed) {
     try {
-      const vetores = await embed([consulta, ...textos.map((t) => t.slice(0, 2000))]);
+      // o título da página e a seção de cada trecho (`contexto`) vão junto para o embedding, quando vierem
+      const contextos = itens.some((it) => it.contexto) ? { titulos: [null, ...itens.map((it) => it.contexto || null)] } : undefined;
+      const vetores = await embed([consulta, ...textos.map((t) => t.slice(0, 2000))], contextos);
       if (vetores?.length === textos.length + 1) {
         cossenos = textos.map((_, i) => cosseno(vetores[0], vetores[i + 1]));
         sentido = paraUm(cossenos);
@@ -132,4 +151,4 @@ async function ordenar(consulta, itens, { embed = null, peso = 0.5, maximo = Inf
   return unicos.slice(0, maximo);
 }
 
-module.exports = { pedacos, bm25, cosseno, ordenar, termos, normalizar };
+module.exports = { pedacos, pedacosComSecao, bm25, cosseno, ordenar, termos, normalizar };
