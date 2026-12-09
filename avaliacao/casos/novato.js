@@ -44,9 +44,48 @@ module.exports = [
         /tamanho: `\$\{motor\.programaMB\} MB`/.test(bv) && /programaMB: nvidia \? 580 : 40/.test(main) || 'o tamanho do motor (CUDA ou Vulkan)',
         /const proximo = fila\.find\(\(x\) => x\.baixar && !x\.feito && !bv\.falhou\[x\.chave\]\)/.test(bv) || 'um de cada vez, pulando o que falhou',
         /bv\.modeloConfirmado && \(e\.motor \|\| e\.ollama\.online\)/.test(bv) || 'o modelo principal só depois do clique',
-        /if \(bv\.passo === 2\) prepararSozinho\(\);/.test(bv) || 'começa sozinho ao chegar no passo 2',
+        bv.includes('if (bv.passo === 3) prepararSozinho();') || 'começa sozinho ao chegar no passo do modelo (3)',
         !/api\.voz\.instalar|api\.componentes\.instalar(Ytdlp|Tesseract|Imagem)|bvOpcionais/.test(bv + html) || 'sem os opcionais na boas-vindas',
-        /Ajustes → Componentes, quando quiser/.test(bv) || 'diz onde estão os extras',
+        /Decidir depois/.test(bv) && /continuarDoPasso2/.test(bv) || 'decidir depois; o botão baixa e segue',
+      ];
+    },
+  },
+  {
+    nome: 'instalador (09/12) — na primeira abertura, antes do app: o que faz o AuGPT funcionar vem junto (motor, EmbeddingGemma, Nomic, SearXNG); o Pipo (Gemma 4 E2B + voz + ouvido + escuta) e o reordenador são escolha; no fim grava e abre o app',
+    tipo: 'unidade',
+    executar() {
+      const js = ler('renderer/instalador.js');
+      const html = ler('renderer/instalador.html');
+      const main = ler('electron/main.js');
+      return [
+        main.includes("(config.data.instaladorConcluido !== true && config.data.boasVindasConcluida !== true)) abrirInstalador();") || 'só na primeira abertura (quem já usa não vê)',
+        ["chave: 'motor'", 'rec.embedding', 'rec.memoria', "chave: 'busca'"].every((x) => js.includes(x)) || 'o essencial',
+        /id="oPipo" type="checkbox" checked/.test(html) && /id="oRer" type="checkbox">/.test(html) || 'Pipo marcado, reordenador desmarcado',
+        ["api.ollama.pull(PIPO)", 'api.voz.instalar()', 'api.ditado.instalar()', "api.ditado.instalarEscuta('small')", 'api.componentes.instalarReranker()'].every((x) => js.includes(x)) || 'os downloads de cada escolha',
+        main.includes("modeloDaVoz: 'gemma4:e2b-it-qat', ouvirChamada: Boolean(voz?.instalada() && ditado?.instalado())") || 'o Pipo ligado só com a voz e o ouvido',
+        /if \(!win \|\| win\.isDestroyed\(\)\) criarJanela\(\);\s*janelaInstalador\?\.close\(\);/.test(main) || 'abre o app antes de fechar o instalador',
+        main.includes('if (janelaInstalador && !janelaInstalador.isDestroyed()) janelaInstalador.webContents.send') || 'o progresso chega ao instalador',
+      ];
+    },
+  },
+  {
+    nome: 'boas-vindas em camadas (09/12) — abertura sem campos com o idioma num ícone no canto; depois o nome e o Pipo (sem campo de nome do assistente); o Pipo tira dúvidas na escolha do modelo, escrita ou falada; a atualização aparece na janela do instalador',
+    tipo: 'unidade',
+    executar() {
+      const html = ler('renderer/index.html');
+      const bv = ler('renderer/boas-vindas.js');
+      const main = ler('electron/main.js');
+      const esc = ler('renderer/escuta.js');
+      const inst = ler('renderer/instalador.js');
+      const tela1 = html.slice(html.indexOf('id="bvTela1"'), html.indexOf('id="bvTela2"'));
+      return [
+        !/<input/.test(tela1) && html.includes('id="bvIdiomaBotao"') || 'abertura sem campos; idioma no canto',
+        !html.includes('bvNomeAssistente') && [1, 2, 3, 4].every((n) => html.includes(`id="bvTela${n}"`)) || 'quatro camadas, sem o nome do assistente',
+        bv.includes("? 'Pipo' : ''") && main.includes("{ nomeDaChamada: 'Pipo' }") || 'quem chamava pelo "GPT" passa a chamar o Pipo',
+        bv.includes("ativo: () => !$('boasVindas').hidden && bv.passo === 3 && Boolean(bv.cfg?.modeloDaVoz)") || 'o Pipo só na escolha do modelo, com o modelo leve',
+        esc.includes('window.pipoNaBoasVindas?.ativo()') || 'a fala vai para o Pipo da boas-vindas',
+        main.includes("ipcMain.handle('pipo:perguntar'") && bv.includes('contexto: contextoDaEscolha()') || 'responde com os dados da tela',
+        main.includes("abrirInstalador({ modo: 'atualizar'") && inst.includes("canal !== 'atualizacao-progresso'") && /janelaInstalador\?\.close\(\);\s*win\?\.show\(\);/.test(main) || 'a atualização na janela do instalador; falhou, a principal volta',
       ];
     },
   },

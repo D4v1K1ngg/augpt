@@ -544,7 +544,7 @@ body.com-boas-vindas { overflow: hidden; }
 .bv-exemplo { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text-forte); font: 14px var(--sans); text-align: left; cursor: pointer; transition: border-color .2s, transform .2s var(--ease); }
 .bv-exemplo:hover { border-color: var(--gold); transform: translateY(-1px); }
 .bv-exemplo-seta { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 9px; background: var(--ingot); color: var(--on-gold); font-weight: 700; }
-#bvTela3 .bv-acoes-tela { max-width: 620px; margin-left: auto; margin-right: auto; }
+#bvTela4 .bv-acoes-tela { max-width: 620px; margin-left: auto; margin-right: auto; }
 
 @media (max-width: 760px) {
   .bv-topo { padding: 14px 16px; flex-wrap: wrap; }

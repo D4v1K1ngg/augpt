@@ -328,10 +328,10 @@ function palavraCrua(original, { atona = false } = {}) {
 
 /* ------------------------------ o texto ------------------------------ */
 /**
- * Texto → fonemas para o Kokoro (voz pf_dora / pm_alex / pm_santa). Pontuação fica (dá as pausas).
- * Markdown, links e emojis saem antes.
+ * O texto como se lê em voz alta (09/12: é o que a voz Supertonic recebe, src/fala/voz.js): sem markdown, links e
+ * emojis; sites só pelo nome; números, horas, preços e medidas por extenso; siglas soletradas ("RTX" → "érre tê xis").
  */
-function textoEmFonemas(texto) {
+function textoParaLer(texto) {
   let t = String(texto || '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -346,11 +346,25 @@ function textoEmFonemas(texto) {
   t = t.replace(/\b([\p{L}\d_-]+)\.([a-z]{2,4})\b/gu, (m, nome, ext) => `${nome} ponto ${ext.toUpperCase()}`);
   t = porExtenso(t);
   // siglas antes de tudo virar minúscula
-  t = t.replace(/\b[A-Z]{2,6}\b/g, (m) => (ehSigla(m) ? soletrar(m) : m));
-  const tokens = t.match(/[\p{L}][\p{L}'-]*|[.,!?;:…—]/gu) || [];
+  return t.replace(/\b[A-Z]{2,6}\b/g, (m) => (ehSigla(m) ? soletrar(m) : m));
+}
+
+/**
+ * Texto → fonemas no formato do Kokoro (a voz de 27/10 a 09/12; a bancada ainda confere estas regras).
+ * Pontuação fica (dá as pausas).
+ */
+function tokensDoTexto(texto) {
+  return textoParaLer(texto).match(/[\p{L}][\p{L}'-]*|[.,!?;:…—]/gu) || [];
+}
+
+const ehPontuacao = (tok) => /^[.,!?;:…—]$/.test(tok);
+const juntarFonemas = (saida) => saida.join(' ').replace(/ ([.,!?;:…])/g, '$1').replace(/\s+/g, ' ').trim();
+
+function textoEmFonemas(texto) {
+  const tokens = tokensDoTexto(texto);
   const saida = [];
   tokens.forEach((tok, k) => {
-    if (/^[.,!?;:…—]$/.test(tok)) {
+    if (ehPontuacao(tok)) {
       saida.push(tok);
       return;
     }
@@ -361,7 +375,7 @@ function textoEmFonemas(texto) {
     });
     saida.push(fon.join(' '));
   });
-  return saida.join(' ').replace(/ ([.,!?;:…])/g, '$1').replace(/\s+/g, ' ').trim();
+  return juntarFonemas(saida);
 }
 
-module.exports = { textoEmFonemas, palavraEmFonemas, porExtenso, numeroPorExtenso };
+module.exports = { textoParaLer, textoEmFonemas, palavraEmFonemas, porExtenso, numeroPorExtenso };

@@ -26,6 +26,22 @@ Andamento (o que a tela mostra agora): ${String(andamento).slice(0, 500) || 'com
 - Nunca afirme fatos, datas ou números por conta própria.`;
 }
 
+/**
+ * O Pipo na boas-vindas (09/12): tira dúvidas sobre a escolha do modelo principal com os dados da tela (`contexto`:
+ * a placa, a RAM e cada modelo com o tamanho, se cabe e se é o recomendado). Fora disso, não afirma número nenhum.
+ */
+function sistemaDoPipoNaEscolha({ usuario = '', contexto = '' } = {}) {
+  return `Você é o Pipo, o assistente de voz do AuGPT, conversando${usuario ? ` com ${usuario}` : ''} pela primeira vez. Responda em português do Brasil, em 2 ou 3 frases curtas, como numa conversa falada: simpático, simples e direto, sem termos técnicos que um iniciante não entenderia. Sem listas, sem títulos, sem emojis.
+
+A pessoa está na tela de boas-vindas escolhendo o modelo de IA principal: é ele quem pesquisa na web e escreve as respostas. Você roda no processador e conversa com ela enquanto ele trabalha. O AuGPT já deixou marcado o recomendado para este computador; dá para trocar depois em Ajustes → Modelos.
+
+Dados deste computador e dos modelos (use só isto; não invente tamanhos, notas nem velocidades):
+${contexto || '(sem dados)'}
+
+- Modelo que cabe na memória da placa de vídeo responde rápido; o que não cabe fica lento. Modelo maior costuma escrever melhor.
+- Se a pergunta não for sobre a escolha, responda curto e com gentileza e volte ao assunto. Se não souber, diga que não sabe.`;
+}
+
 /** "[FILA] Pode deixar…" → { fila: true, resposta: 'Pode deixar…' }; tira a marcação que a voz não lê. */
 function lerRespostaParalela(texto) {
   const t = String(texto || '').trim();
@@ -145,4 +161,4 @@ function trechoPronto(acumulado, pos, comecou) {
   return corte > 0 ? resto.slice(0, corte) : '';
 }
 
-module.exports = { sistemaDaAbertura, aberturaPadrao, numerosFora, sistemaDaNarracao, narracaoPadrao, nomeDoSite, sistemaDaVozParalela, lerRespostaParalela, trechoPronto, precisaDoPrincipal, FRASE_DA_FILA, fraseDaFila, perguntaDeAndamento, respostaDeAndamento };
+module.exports = { sistemaDaAbertura, aberturaPadrao, numerosFora, sistemaDaNarracao, narracaoPadrao, nomeDoSite, sistemaDaVozParalela, sistemaDoPipoNaEscolha, lerRespostaParalela, trechoPronto, precisaDoPrincipal, FRASE_DA_FILA, fraseDaFila, perguntaDeAndamento, respostaDeAndamento };

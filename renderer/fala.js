@@ -399,13 +399,13 @@
     for (const linha of document.querySelectorAll('.voz-opcao')) linha.hidden = !pronta;
     $id('btnVozInstalar').hidden = pronta;
     $id('btnVozTestar').hidden = !pronta;
-    if (!e.instalando) status.textContent = pronta ? tr('Instalada ✓') : tr('Não instalada — baixa uma vez cerca de {mb} MB.', { mb: e.tamanhoMB || 410 });
+    if (!e.instalando) status.textContent = pronta ? tr('Instalada ✓') : e.antiga ? tr('A voz mudou: a nova, mais natural, baixa uma vez cerca de {mb} MB (a antiga sai).', { mb: e.tamanhoMB || 400 }) : tr('Não instalada — baixa uma vez cerca de {mb} MB.', { mb: e.tamanhoMB || 400 });
     $id('btnVozInstalar').disabled = Boolean(e.instalando);
     const sel = $id('cfgVozNome');
     if (sel && e.vozes && !sel.options.length) {
       for (const [chave, v] of Object.entries(e.vozes)) sel.append(new Option(tr(v.nome), chave));
     }
-    if (sel) sel.value = config.vozNome || 'pm_alex';
+    if (sel) sel.value = config.vozNome || 'M1';
     $id('cfgVozFalar').value = config.vozFalar || 'voz';
     if ($id('cfgConversaContinua')) $id('cfgConversaContinua').checked = config.conversaContinua !== false;
     if ($id('cfgAvisosFalados')) $id('cfgAvisosFalados').checked = config.avisosFalados !== false;

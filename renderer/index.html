@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="tema-lume.css" />
 <link rel="stylesheet" href="tema-vidro.css" />
 <link rel="stylesheet" href="tema-ambar.css" />
+<link rel="stylesheet" href="boas-vindas.css" />
 <link rel="stylesheet" href="efeitos-escrita.css" />
 <script src="tema.js"></script>
 <script src="i18n.js"></script>
@@ -1157,7 +1158,7 @@
         </section>
         <section class="grupo">
           <h2>Voz do AuGPT</h2>
-          <div class="linha"><span class="linha-texto"><span>Voz do AuGPT</span><small>Ele lê a resposta em voz alta, estilo Jarvis — o Kokoro, no processador (não usa a placa de vídeo). Fala um resumo: as primeiras frases, sem tabelas nem links. Para parar: "Ei Jarvis, para", Esc ou o botão que aparece.</small><small id="vozStatus" class="ajuste-status"></small></span>
+          <div class="linha"><span class="linha-texto"><span>Voz do AuGPT</span><small>Ele lê a resposta em voz alta, estilo Jarvis — o Supertonic, no processador (não usa a placa de vídeo). Fala um resumo: as primeiras frases, sem tabelas nem links. Para parar: "Ei Jarvis, para", Esc ou o botão que aparece.</small><small id="vozStatus" class="ajuste-status"></small></span>
             <span class="microfone-escolha"><button type="button" class="btn-secundario" id="btnVozInstalar">Baixar a voz</button><button type="button" class="btn-secundario" id="btnVozTestar" hidden>Testar</button></span>
           </div>
           <label class="linha voz-opcao" hidden><span class="linha-texto"><span>Quando falar</span></span>
@@ -1880,64 +1881,100 @@
      o computador (o que falta instalar) e "tudo pronto". Nada é instalado sem o clique. -->
 <div class="boas-vindas" id="boasVindas" hidden role="dialog" aria-modal="true" aria-labelledby="bvTitulo">
   <div class="bv-fundo" aria-hidden="true"></div>
+  <!-- 09/12: a janela escura diante da cortina de luz dourada, como o instalador (renderer/boas-vindas.css), em camadas
+       (Davi: "o idioma deveria ser um pequeno ícone no canto superior direito… as boas-vindas mais aconchegantes…
+       depois o nome opcional… o PIPO já deveria começar a funcionar na tela de seleção dos modelos") -->
+  <div class="bv-janela">
   <header class="bv-topo">
     <div class="bv-logo"><span class="tile"><span class="sym">Au</span></span><b>AuGPT</b></div>
-    <ol class="bv-passos" id="bvPassos">
+    <ol class="bv-passos" id="bvPassos" aria-label="Passos">
       <li data-passo="1"><span>1</span>Boas-vindas</li>
-      <li data-passo="2"><span>2</span>Seu computador</li>
-      <li data-passo="3"><span>3</span>Tudo pronto</li>
+      <li data-passo="2"><span>2</span>Você e o Pipo</li>
+      <li data-passo="3"><span>3</span>Modelo principal</li>
+      <li data-passo="4"><span>4</span>Tudo pronto</li>
     </ol>
+    <div class="bv-idioma">
+      <button class="bv-idioma-botao" id="bvIdiomaBotao" type="button" aria-haspopup="true" aria-expanded="false" title="Idioma"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/></svg><span id="bvIdiomaSigla" data-sem-traducao>PT</span></button>
+      <div class="bv-idioma-menu" id="bvIdiomas" role="radiogroup" aria-label="Idioma" hidden>
+        <button type="button" role="radio" data-idioma="pt">Português</button>
+        <button type="button" role="radio" data-idioma="en">English</button>
+        <small id="bvIdiomaDetectado"></small>
+      </div>
+    </div>
     <button class="btn-linha bv-pular" id="bvPular" type="button">Pular por enquanto</button>
   </header>
 
   <main class="bv-palco">
-    <section class="bv-tela" id="bvTela1">
+    <!-- 1. a abertura: só o AuGPT, sem campos -->
+    <section class="bv-tela bv-abertura" id="bvTela1">
       <div class="bv-heroi">
-        <span class="tile bv-tile"><span class="sym">Au</span></span>
+        <div class="bv-logo-grande" aria-hidden="true"><div class="bv-brilho"></div>
+          <svg viewBox="0 0 160 160"><defs>
+            <linearGradient id="bvOuro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3d2"/><stop offset=".35" stop-color="#f0c66b"/><stop offset=".6" stop-color="#b9771f"/><stop offset=".8" stop-color="#f3cf7f"/><stop offset="1" stop-color="#7a4a10"/></linearGradient>
+            <pattern id="bvListras" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="5" height="9" fill="#fff"/></pattern>
+            <mask id="bvMascara"><path d="M80 12l59 34v68l-59 34-59-34V46z" fill="url(#bvListras)"/><path d="M80 34l40 23v46l-40 23-40-23V57z" fill="#000"/></mask></defs>
+            <path d="M80 12l59 34v68l-59 34-59-34V46z" fill="url(#bvOuro)" mask="url(#bvMascara)"/>
+            <path d="M80 40l35 20v40l-35 20-35-20V60z" fill="url(#bvOuro)"/>
+            <path d="M66 103l14-33 14 33M71 92h18" fill="none" stroke="#2a1a08" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div class="bv-reflexo"><i></i></div>
+        </div>
         <h1 id="bvTitulo">Bem-vindo ao AuGPT</h1>
-        <p class="bv-lede">Seu agente de IA que roda no seu computador: pesquisa na web, lê o seu PC (só leitura) e responde com as fontes.</p>
+        <p class="bv-lede">Seu agente de pesquisa, rodando no seu computador. Ele procura na web, lê as páginas e responde com as fontes — sem conta e sem nada sair daqui.</p>
+        <ul class="bv-qualidades">
+          <li><b>Pesquisa de verdade</b><span>vários sites lidos por pergunta</span></li>
+          <li><b>Com as fontes</b><span>cada resposta mostra de onde veio</span></li>
+          <li><b>Só no seu PC</b><span>a IA roda aqui, sem nuvem</span></li>
+        </ul>
       </div>
-      <div class="bv-cartao bv-config">
-        <div class="bv-campo">
-          <span class="bv-rotulo">Idioma</span>
-          <div class="bv-idiomas" id="bvIdiomas" role="radiogroup" aria-label="Idioma">
-            <button type="button" role="radio" data-idioma="pt">Português</button>
-            <button type="button" role="radio" data-idioma="en">English</button>
-          </div>
-          <small id="bvIdiomaDetectado"></small>
-        </div>
-        <div class="bv-campo">
-          <label class="bv-rotulo" for="bvNome">Como você quer ser chamado? <em>opcional</em></label>
-          <input id="bvNome" type="text" maxlength="60" placeholder="Seu nome" autocomplete="given-name" />
-          <small>O AuGPT usa o nome para falar com você. Fica só neste computador.</small>
-        </div>
-        <!-- 25/10: o nome que chama o assistente pela voz -->
-        <div class="bv-campo">
-          <label class="bv-rotulo" for="bvNomeAssistente">Nome do assistente <em>para chamar pela voz</em></label>
-          <input id="bvNomeAssistente" type="text" maxlength="30" placeholder="Jarvis" />
-          <span class="nomes-sugeridos" id="bvNomesSugeridos"></span>
-          <small>Você chama o AuGPT falando esse nome — "Jarvis, vai chover amanhã?". Nomes com duas ou mais sílabas e pouco usados na conversa são os mais fáceis de reconhecer. Dá para trocar em Ajustes.</small>
-        </div>
-      </div>
-      <div class="bv-acoes-tela"><span class="bv-espaco"></span><button class="btn-primario bv-grande" id="bvIr2" type="button">Continuar</button></div>
+      <div class="bv-acoes-tela"><span class="bv-espaco"></span><button class="btn-primario bv-grande" id="bvIr2" type="button">Próximo</button></div>
     </section>
 
+    <!-- 2. você e o Pipo -->
     <section class="bv-tela" id="bvTela2" hidden>
       <div class="bv-heroi bv-heroi-menor">
-        <h1>Vamos preparar o seu computador</h1>
-        <p class="bv-lede">Escolha o modelo de IA principal. O resto que o AuGPT precisa para funcionar baixa sozinho — a lista mostra o que é e para quê.</p>
+        <h1>Prazer em conhecer</h1>
+        <p class="bv-lede">Como você quer ser chamado? É opcional, e fica só neste computador.</p>
       </div>
-      <ol class="bv-etapas" id="bvEtapas"></ol>
+      <div class="bv-nome"><input id="bvNome" type="text" maxlength="60" placeholder="Seu nome" autocomplete="given-name" /></div>
+      <div class="bv-pipo-cartao" id="bvPipoCartao">
+        <div class="bv-orb feliz" aria-hidden="true"><div class="bv-rosto"><div class="bv-olhos"><b></b><b></b></div><div class="bv-boca"></div></div></div>
+        <div>
+          <b>Este é o Pipo, seu assistente de voz</b>
+          <p id="bvPipoTexto"></p>
+        </div>
+      </div>
       <div class="bv-acoes-tela">
         <button class="btn-secundario" id="bvVoltar1" type="button">Voltar</button>
+        <span class="bv-espaco"></span>
+        <button class="btn-primario bv-grande" id="bvIr3" type="button">Próximo</button>
+      </div>
+    </section>
+
+    <!-- 3. o modelo principal, com o Pipo tirando dúvidas -->
+    <section class="bv-tela bv-tela-larga" id="bvTela3" hidden>
+      <div class="bv-heroi bv-heroi-menor">
+        <h1>Modelo principal</h1>
+        <p class="bv-lede">É ele quem pesquisa e escreve as respostas. Já deixamos marcado o que combina com este computador.</p>
+      </div>
+      <div class="bv-colunas">
+        <ol class="bv-etapas" id="bvEtapas"></ol>
+        <aside class="bv-pipo-ajuda" id="bvPipoAjuda" hidden>
+          <div class="bv-pipo-topo"><div class="bv-orb pequena" id="bvPipoOrb" aria-hidden="true"><div class="bv-rosto"><div class="bv-olhos"><b></b><b></b></div><div class="bv-boca"></div></div></div><b>Pergunte ao Pipo</b></div>
+          <div class="bv-pipo-conversa" id="bvPipoConversa" aria-live="polite"></div>
+          <form class="bv-pipo-caixa" id="bvPipoForm"><input id="bvPipoPergunta" type="text" maxlength="300" placeholder="Qual é a diferença entre eles?" autocomplete="off" /><button type="submit" aria-label="Perguntar">↑</button></form>
+        </aside>
+      </div>
+      <div class="bv-acoes-tela">
+        <button class="btn-secundario" id="bvVoltar2" type="button">Voltar</button>
         <button class="btn-secundario" id="bvVerificar" type="button">Verificar de novo</button>
         <span class="bv-espaco"></span>
         <span class="bv-falta" id="bvFalta"></span>
-        <button class="btn-primario bv-grande" id="bvIr3" type="button" disabled>Continuar</button>
+        <button class="btn-primario bv-grande" id="bvIr4" type="button" disabled>Continuar</button>
       </div>
     </section>
 
-    <section class="bv-tela" id="bvTela3" hidden>
+    <!-- 4. tudo pronto -->
+    <section class="bv-tela" id="bvTela4" hidden>
       <div class="bv-heroi">
         <span class="tile bv-tile"><span class="sym">Au</span></span>
         <h1 id="bvProntoTitulo">Tudo pronto!</h1>
@@ -1945,12 +1982,13 @@
       </div>
       <div class="bv-exemplos" id="bvExemplos"></div>
       <div class="bv-acoes-tela">
-        <button class="btn-secundario" id="bvVoltar2" type="button">Voltar</button>
+        <button class="btn-secundario" id="bvVoltar3" type="button">Voltar</button>
         <span class="bv-espaco"></span>
         <button class="btn-primario bv-grande" id="bvConcluir" type="button">Começar a usar</button>
       </div>
     </section>
   </main>
+  </div>
 </div>
 
 <script src="grafico.js"></script>

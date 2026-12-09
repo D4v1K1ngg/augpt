@@ -267,6 +267,10 @@
         avisar(''); // na réplica, barulho sem pedido é só ignorado
       } else if (!r.pedido) {
         avisar(tr('Ouvi o "{nome}", mas não o pedido. Tente: "{nome}, vai chover amanhã?"', { nome: nome() }), 6000);
+      } else if (window.pipoNaBoasVindas?.ativo()) {
+        // 09/12: na boas-vindas, escolhendo o modelo principal — o Pipo responde ali (renderer/boas-vindas.js)
+        avisar('');
+        await window.pipoNaBoasVindas.perguntar(r.pedido);
       } else if (ocupado && config.modeloDaVoz && window.falaPorVoz?.emParalelo) {
         // 28/10, etapa 2: o modelo principal está ocupado — o modelo leve (na CPU) conversa (renderer/fala.js)
         avisar(tr('Pensando…'));

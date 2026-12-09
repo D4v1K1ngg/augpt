@@ -178,7 +178,7 @@ const DEFAULTS = {
   ditadoMicrofoneQueOuviu: '',
   // a voz do AuGPT (27/10): quando falar ('voz' = quando você chama pela voz, 'sempre', 'nunca'), qual voz e a velocidade
   vozFalar: 'voz',
-  vozNome: 'pm_alex',
+  vozNome: 'M1',
   vozVelocidade: 1,
   // 27/10: depois de falar a resposta de um pedido pela voz, a escuta fica uns segundos ouvindo a réplica (sem o nome)
   conversaContinua: true,
@@ -334,6 +334,8 @@ const DEFAULTS = {
   usarSearxngEmbutido: false,
   // tela de boas-vindas (15/10) concluída: não abre sozinha de novo (abre por Ajustes)
   boasVindasConcluida: false,
+  // o instalador da primeira abertura (09/12, renderer/instalador.html) concluído
+  instaladorConcluido: false,
   // Fase 5: o modelo olha a imagem criada e corrige no máximo 2 vezes
   revisarImagensCriadas: true,
   // 3 sugestões de próxima pergunta no fim da última resposta (16/11)
@@ -454,7 +456,7 @@ function sanearSemprePermitidas(lista) {
 const CAMPOS_QUE_NAO_SAO_AJUSTES = new Set([
   'workspace', 'model', 'mcpServidores', 'dominiosPersonalizados', 'agendamentos',
   'skillsDesativadas', 'ferramentasDesativadas', 'lateralAberta',
-  'ollamaIniciarAutomaticamente', 'boasVindasConcluida', 'idioma', 'nomeDoUsuario',
+  'ollamaIniciarAutomaticamente', 'boasVindasConcluida', 'instaladorConcluido', 'idioma', 'nomeDoUsuario',
 ]);
 
 class Config {

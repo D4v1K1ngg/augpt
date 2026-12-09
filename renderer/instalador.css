@@ -1,0 +1,103 @@
+/* O instalador (09/12): o visual do protótipo "Instalador do AuGPT" — preto quente, ouro e cobre, um toque de vinho na
+   luz. A janela do Windows não tem moldura: a cortina de luz é a borda em volta do painel escuro. */
+:root{color-scheme:dark;--ink:#f1e6d3;--mut:#9a8a70;--line:rgba(255,230,190,.09);--acc:#e2ab47;--acc2:#f5d48a;--eye:#1a1107}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#070504;color:var(--ink);font:14px/1.55 Inter,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+button,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.stage{position:relative;height:100%;overflow:hidden;display:grid;padding:14px;isolation:isolate}
+.stage::before{content:"";position:absolute;inset:-10%;z-index:-2;
+ background:radial-gradient(ellipse 45% 55% at 12% 70%,#e07a2e,transparent 70%),radial-gradient(ellipse 40% 50% at 88% 30%,#f0c66b,transparent 70%),radial-gradient(ellipse 50% 40% at 70% 95%,#7a2a3a,transparent 70%),radial-gradient(ellipse 45% 45% at 30% 8%,#3a1c0c,transparent 70%),radial-gradient(ellipse 35% 40% at 95% 85%,#c98a2e,transparent 70%),#1a0f08;
+ filter:saturate(1.15);animation:drift 18s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate(2%,-2%) scale(1.06) rotate(2deg)}}
+.stage::after{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(90deg,rgba(7,5,4,.55) 0 3px,transparent 3px 7px)}
+.win{position:relative;border-radius:12px;background:radial-gradient(ellipse 60% 55% at 50% 34%,#24160d,#0f0a07 62%,#0b0806);
+ border:1px solid rgba(255,220,170,.1);box-shadow:0 0 0 1px rgba(0,0,0,.6),0 30px 70px -20px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,235,200,.06);display:flex;flex-direction:column;overflow:hidden;
+ animation:rise .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(18px) scale(.97)}}
+.top{display:flex;align-items:center;justify-content:space-between;height:40px;padding-left:16px;-webkit-app-region:drag}
+.top span{font-size:12px;color:var(--mut);letter-spacing:.01em}
+.ctl{display:flex;-webkit-app-region:no-drag}.ctl button{width:44px;height:40px;border:0;background:none;color:var(--mut);cursor:pointer;display:grid;place-items:center}
+.ctl button:hover{background:rgba(255,230,190,.06);color:var(--ink)}.ctl .x:hover{background:#b8382a;color:#fff}
+.body{flex:1;position:relative;display:grid;min-height:0}
+.page{grid-area:1/1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center;padding:0 40px 22px;opacity:0;visibility:hidden;transform:translateY(10px);transition:opacity .45s,transform .45s,visibility 0s .45s;min-height:0}
+.page.on{opacity:1;visibility:visible;transform:none;transition:opacity .5s .1s,transform .5s .1s}
+.hero{flex:1;display:grid;place-items:center;width:100%;min-height:150px}
+.pill{display:inline-block;font:600 10.5px/1 Inter,"Segoe UI",sans-serif;padding:5px 8px;border-radius:6px;background:rgba(255,230,190,.08);border:1px solid var(--line);color:#c9b58f;margin-bottom:12px;letter-spacing:.02em}
+h1{font-weight:500;font-size:28px;line-height:1.15;margin:0 0 8px;letter-spacing:-.02em;text-wrap:balance}
+.sub{color:var(--mut);margin:0;max-width:64ch;font-size:14px}
+.logo{position:relative;width:150px;height:150px;animation:float 5s ease-in-out infinite}
+@keyframes float{50%{translate:0 -6px}}
+.logo svg{position:relative;width:100%;height:100%;filter:drop-shadow(0 10px 30px rgba(226,171,71,.35))}
+.flare{position:absolute;left:62%;top:20%;width:0;height:0}
+.flare::before,.flare::after{content:"";position:absolute;left:-110px;top:-1px;width:220px;height:2px;background:linear-gradient(90deg,transparent,rgba(255,236,200,.9),transparent);filter:blur(.4px);animation:tw 4s ease-in-out infinite}
+.flare::after{rotate:90deg}
+.flare i{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,244,220,.95),rgba(245,200,120,.35) 40%,transparent)}
+@keyframes tw{50%{opacity:.45;transform:scaleX(.7)}}
+.glow{position:absolute;inset:-60%;background:radial-gradient(closest-side,rgba(226,140,60,.22),transparent);z-index:-1}
+
+.panel{width:min(560px,100%);text-align:left;margin-top:16px}
+.lista{max-height:350px;overflow:auto;padding-right:4px}
+.lista .row{padding:6px 2px}.lista .row.fixo small{font-size:12px}
+.lista .grupo:first-child{margin-top:0}
+.grupo{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#7d6c52;margin:12px 0 2px}
+.row{display:flex;align-items:center;gap:12px;padding:9px 2px;border-top:1px solid var(--line);cursor:pointer}
+.row:last-of-type{border-bottom:1px solid var(--line)}
+.row b{display:block;font-weight:500}.row small{display:block;color:var(--mut);font-size:12.5px}
+.row .r{margin-left:auto;color:var(--mut);font-size:12.5px;white-space:nowrap}
+.row.fixo{cursor:default}
+.ok{color:#9fd3a4}
+.sw{appearance:none;flex:none;width:34px;height:20px;border-radius:20px;background:rgba(255,230,190,.12);position:relative;cursor:pointer;margin:0 0 0 auto;transition:background .25s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#d9cbb0;transition:transform .25s}
+.sw:checked{background:var(--acc)}.sw:checked::after{transform:translateX(14px);background:#fff8e8}
+.sw:disabled{opacity:.6;cursor:default}
+.path{display:flex;align-items:center;gap:8px;padding:9px 10px 9px 12px;border-radius:9px;background:rgba(0,0,0,.35);border:1px solid var(--line);margin-bottom:8px}
+.path code{flex:1;font:13px "Cascadia Mono",Consolas,monospace;color:#e8d9bd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text}
+.mini{border:1px solid var(--line);background:rgba(255,230,190,.05);border-radius:7px;padding:4px 10px;font-size:12.5px;cursor:pointer;min-height:30px}
+.mini:hover{border-color:rgba(226,171,71,.5)}
+.chip{display:block;font-size:12.5px;color:var(--mut);margin-bottom:8px}
+.chip.aviso{color:#e9a36a}
+.tag{font-size:11px;padding:2px 7px;border-radius:5px;background:rgba(226,171,71,.14);color:var(--acc2);font-weight:500;margin-left:4px;white-space:nowrap}
+
+.pipo{position:relative;width:120px;height:120px}
+.ring{position:absolute;inset:-22px}
+.ring svg{width:100%;height:100%;rotate:-90deg}
+.ring circle{fill:none;stroke-width:3}
+.ring .bg{stroke:rgba(255,230,190,.08)}.ring .fg{stroke:url(#g3);stroke-linecap:round;stroke-dasharray:515;stroke-dashoffset:515;transition:stroke-dashoffset .3s}
+.orb{position:absolute;inset:0;border-radius:50%;animation:float 3.6s ease-in-out infinite;
+ background:radial-gradient(circle at 34% 26%,#fff6da 0 6%,#f7d98f 22%,#e2ab47 52%,#b67a1f 78%,#6b420c 100%);
+ box-shadow:inset -8px -10px 20px rgba(80,45,0,.45),inset 4px 5px 11px rgba(255,244,214,.55),0 0 50px -8px rgba(240,190,90,.55)}
+.orb::after{content:"";position:absolute;left:20%;top:12%;width:26%;height:15%;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.8),transparent);rotate:-28deg}
+.face{position:absolute;inset:0;transition:transform .25s}
+.eyes{position:absolute;top:27%;left:0;right:0;display:flex;justify-content:center;gap:13px}
+.eyes b{width:13px;height:29px;border-radius:7px;background:var(--eye);transition:all .3s cubic-bezier(.3,1.4,.5,1)}
+.eyes.blink b{height:3px;margin-top:13px}
+.happy .eyes b{height:12px;width:20px;border-radius:20px 20px 0 0;background:none;border:4px solid var(--eye);border-bottom:0;margin-top:6px}
+.mouth{position:absolute;left:50%;top:64%;width:22px;height:9px;margin-left:-11px;border:4px solid var(--eye);border-top:0;border-radius:0 0 12px 12px;transition:all .3s}
+.happy .mouth{width:30px;height:14px;margin-left:-15px}
+.sleep .eyes b{height:4px;margin-top:14px}.sleep .mouth{width:10px;margin-left:-5px;height:5px}
+.pct{position:absolute;left:50%;bottom:-48px;translate:-50% 0;font-size:13px;font-weight:500;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.log{width:min(560px,100%);margin-top:14px;height:64px;overflow:hidden;font:12px/1.6 "Cascadia Mono",Consolas,monospace;color:#6f604a;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;-webkit-mask:linear-gradient(180deg,transparent,#000 60%)}
+.log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.log div:last-child{color:var(--acc2)}
+.zz{position:absolute;right:-6px;top:-4px;font-size:16px;font-weight:600;color:var(--mut);animation:z 2s ease-out infinite}
+@keyframes z{0%{opacity:0;transform:translate(0,6px)}40%{opacity:1}100%{opacity:0;transform:translate(10px,-16px)}}
+.spark{position:absolute;width:5px;height:5px;border-radius:50%;background:var(--acc2);pointer-events:none;animation:sp 1.3s ease-out forwards;box-shadow:0 0 8px var(--acc)}
+@keyframes sp{to{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.2)}}
+.falhas:empty{display:none}
+.falhas .row{cursor:default}.falhas small{color:#e9a36a}
+
+.foot{display:flex;align-items:center;gap:16px;padding:12px 18px 14px;border-top:1px solid rgba(255,230,190,.04)}
+.dash{display:flex;gap:6px;margin-right:auto}
+.dash i{display:block;width:12px;height:2px;border-radius:2px;background:rgba(255,230,190,.14);transition:all .4s}
+.dash i.on{width:40px;background:linear-gradient(90deg,#e07a2e,var(--acc2))}
+.dash i.done{background:rgba(226,171,71,.5)}
+.terms{font-size:11px;color:#6f604a}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:34px;padding:0 8px 0 14px;border-radius:8px;border:1px solid rgba(255,230,190,.12);background:linear-gradient(180deg,rgba(255,235,200,.08),rgba(255,235,200,.02));font-weight:600;font-size:13px;cursor:pointer;transition:all .2s}
+.btn:hover{border-color:rgba(226,171,71,.55);background:rgba(226,171,71,.1)}
+.btn kbd{font:500 11px Inter,"Segoe UI",sans-serif;min-width:20px;height:20px;display:grid;place-items:center;border-radius:5px;border:1px solid rgba(255,230,190,.18);color:var(--mut)}
+.btn.ghost{padding:0 12px;border-color:transparent;background:none;color:var(--mut)}.btn.ghost:hover{color:var(--ink);background:rgba(255,230,190,.05)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:focus-visible,.row:focus-within,.mini:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.cap{color:#7d6c52;font-size:12px;text-align:center;margin:10px 0 0}

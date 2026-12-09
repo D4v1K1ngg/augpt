@@ -167,6 +167,7 @@ let idConversaEmExecucao = null;
 
 function enviar(canal, dados) {
   if (win && !win.isDestroyed()) win.webContents.send('agent:event', { canal, dados });
+  if (janelaInstalador && !janelaInstalador.isDestroyed()) janelaInstalador.webContents.send('agent:event', { canal, dados }); // o progresso dos downloads
   remoto?.transmitir(canal, dados); // acesso pelo celular (26/10): os mesmos eventos
 }
 
@@ -774,6 +775,13 @@ ipcMain.handle('ollama:iniciar', async (_e, { lembrar } = {}) => {
  * pro renderer pelo mesmo canal genérico de sempre, seguindo exatamente o
  * padrão já usado pro SearXNG embutido (`runtime-searxng-progresso`).
  */
+/** O programa do motor próprio, se ainda não tem: placa NVIDIA, a versão CUDA (mais rápida); se ela não servir, a Vulkan. */
+async function instalarProgramaDoMotor(emitir) {
+  if (llamaServerDoMotor()) return;
+  const catalogo = require('../src/llm/baixar-modelos');
+  const nvidia = (await verificadorDeHardware.detectarGpus().catch(() => [])).some((g) => g.fonte === 'nvidia-smi');
+  if (!nvidia || !(await catalogo.instalarCuda(path.join(app.getPath('userData'), 'componentes', 'llamacpp-cuda'), { emitir }).catch(() => null))) await catalogo.instalarPrograma(path.join(app.getPath('userData'), 'componentes', 'llamacpp'), { emitir });
+}
 ipcMain.handle('ollama:pull', async (_e, { nome } = {}) => {
   try {
     // motor próprio (03/12): os modelos do catálogo vêm do Hugging Face, conferidos pelo SHA-256, sem o Ollama
@@ -781,11 +789,7 @@ ipcMain.handle('ollama:pull', async (_e, { nome } = {}) => {
       const catalogo = require('../src/llm/baixar-modelos');
       if (!catalogo.catalogo().some((x) => x.id === nome)) throw new Error(`"${nome}" não está no catálogo do motor próprio — escolha um da lista`);
       const emitir = (p) => enviar('ollama-pull-progresso', { status: p.texto, total: 100, completed: p.porcento ?? null });
-      if (!llamaServerDoMotor()) {
-        // placa NVIDIA: a versão CUDA (mais rápida); se ela não servir, a Vulkan, que roda em qualquer placa
-        const nvidia = (await verificadorDeHardware.detectarGpus().catch(() => [])).some((g) => g.fonte === 'nvidia-smi');
-        if (!nvidia || !(await catalogo.instalarCuda(path.join(app.getPath('userData'), 'componentes', 'llamacpp-cuda'), { emitir }).catch(() => null))) await catalogo.instalarPrograma(path.join(app.getPath('userData'), 'componentes', 'llamacpp'), { emitir });
-      }
+      await instalarProgramaDoMotor(emitir);
       await catalogo.baixar(nome, pastaDosModelos(), { emitir });
       aplicarMotor();
       return { ok: true, status: 'success', via: 'catalogo' };
@@ -1192,7 +1196,7 @@ const { Ditado } = require('../src/ditado');
 let ditado = null;
 
 /* ------------------------------ a voz do AuGPT (27/10, src/fala/voz.js) ------------------------------ */
-// O Kokoro no processador fala a resposta (estilo Jarvis). O processo principal gera frase por frase e
+// A voz no processador (o Supertonic desde 09/12; antes o Kokoro) fala a resposta (estilo Jarvis). O processo principal gera frase por frase e
 // manda o áudio para a tela tocar; um pedido novo de fala cancela o anterior.
 const { Voz, textoParaFalar } = require('../src/fala/voz');
 let voz = null;
@@ -1212,17 +1216,15 @@ let falado = []; // as frases já mandadas para tocar nesta fala
 let cadeia = Promise.resolve();
 const semEspaco = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 function gerarFrases(id, frases, { ultimo }) {
+  const comecoRapido = !falado.length; // a 1ª frase da fala sai sozinha; o resto, em trechos (src/fala/voz.js)
   falado.push(...frases);
-  const { VOZES } = require('../src/fala/voz');
-  const opcoes = { voz: VOZES[config.data.vozNome] ? config.data.vozNome : 'pm_alex', velocidade: Number(config.data.vozVelocidade) || 1, cancelado: () => falaAtual !== id };
+  const { VOZES, VOZ_PADRAO } = require('../src/fala/voz');
+  const opcoes = { voz: VOZES[config.data.vozNome] ? config.data.vozNome : VOZ_PADRAO, velocidade: Number(config.data.vozVelocidade) || 1, idioma: idiomaEfetivo(), cancelado: () => falaAtual !== id };
   cadeia = cadeia.then(async () => {
     try {
-      for (const frase of frases) {
+      for await (const { pcm } of voz.falar(frases.join(' '), { ...opcoes, comecoRapido })) {
         if (falaAtual !== id) return;
-        for await (const { pcm } of voz.falar(frase, opcoes)) {
-          if (falaAtual !== id) return;
-          enviar('voz-audio', { id, pcm, taxa: 24000 });
-        }
+        enviar('voz-audio', { id, pcm, taxa: require('../src/fala/voz').TAXA });
       }
       if (ultimo && falaAtual === id) enviar('voz-audio', { id, fim: true });
     } catch (err) {
@@ -1233,7 +1235,7 @@ function gerarFrases(id, frases, { ultimo }) {
 }
 /*
  * Os modelos da voz só ficam carregados com o Jarvis ligado (07/12, Davi: "a menos que o recurso jarvis esteja
- * ativo não mantenha esses modelos carregados"): o Kokoro (a fala, ~330 MB) e o modelo leve no processador
+ * ativo não mantenha esses modelos carregados"): a voz (a fala, ~400 MB) e o modelo leve no processador
  * (modeloDaVoz). Sem o Jarvis (ouvirChamada), a fala carrega quando precisa e sai 2 minutos depois; desligar o Jarvis
  * tira os dois na hora. O Whisper não fica carregado: roda um processo por gravação (src/ditado.js).
  */
@@ -1309,7 +1311,7 @@ function falaAosPoucos() {
 }
 ipcMain.handle('voz:paralela', async (_e, { texto, objetivo = '', etapa = '', resumo = '', segundos = 0, falar = false } = {}) => {
   if (!String(config.data.modeloDaVoz || '').trim()) return { ok: false, error: 'sem-modelo' };
-  const { sistemaDaVozParalela, lerRespostaParalela, precisaDoPrincipal, FRASE_DA_FILA, fraseDaFila, perguntaDeAndamento, respostaDeAndamento } = require('../src/fala/voz-paralela');
+  const { sistemaDaVozParalela, precisaDoPrincipal, FRASE_DA_FILA, fraseDaFila, perguntaDeAndamento, respostaDeAndamento } = require('../src/fala/voz-paralela');
   const nome = String(config.data.nomeDaChamada || '').replace(/^ei\s+/i, '').trim() || 'AuGPT';
   // o andamento é dito pelo código (o que a tela mostra); pesquisa, fato, preço e lembrete vão para a fila do
   // principal — nenhum dos dois passa pelo modelo leve
@@ -1320,21 +1322,33 @@ ipcMain.handle('voz:paralela', async (_e, { texto, objetivo = '', etapa = '', re
     { role: 'system', content: sistemaDaVozParalela({ nome: /^(gpt|augpt|chatgpt)$/i.test(nome) ? 'AuGPT' : nome, usuario: String(config.data.nomeDoUsuario || '').trim(), objetivo, andamento, segundos: Number(segundos) || 0 }) },
     { role: 'user', content: String(texto || '').slice(0, 600) },
   ];
-  // quem chamou vai falar a resposta (renderer/fala.js): a voz começa pela primeira frase, ainda durante a escrita
+  return respostaDoLeve(mensagens, { falar });
+});
+/** O modelo leve responde; com `falar`, a voz começa pela primeira frase, ainda durante a escrita (renderer/fala.js). */
+async function respostaDoLeve(mensagens, { falar = false, numPredict = 120 } = {}) {
+  const { lerRespostaParalela } = require('../src/fala/voz-paralela');
   const aosPoucos = falar && voz?.instalada() ? falaAosPoucos() : null;
   try {
     if (aosPoucos) {
       let acumulado = '';
-      const r = await ollama.chatStream({ host: config.data.host, model: String(config.data.modeloDaVoz || '').trim(), messages: mensagens, pensar: false, temperature: 0.6, numCtx: 2048, numPredict: 120, numGpu: 0, manterVivo: '60m', signal: AbortSignal.timeout(30000), onToken: (p) => aosPoucos.parte((acumulado += p)) });
+      const r = await ollama.chatStream({ host: config.data.host, model: String(config.data.modeloDaVoz || '').trim(), messages: mensagens, pensar: false, temperature: 0.6, numCtx: 2048, numPredict, numGpu: 0, manterVivo: '60m', signal: AbortSignal.timeout(30000), onToken: (p) => aosPoucos.parte((acumulado += p)) });
       const lida = lerRespostaParalela(r.content);
       return { ok: true, ...lida, id: aosPoucos.fim(lida.resposta) };
     }
-    const r = await vozParalela(mensagens);
+    const r = await vozParalela(mensagens, numPredict);
     return { ok: true, ...lerRespostaParalela(r.content) };
   } catch (err) {
     aosPoucos?.fim(''); // falou o começo e a escrita caiu: a fala termina ali
     return { ok: false, error: err.message };
   }
+}
+// o Pipo na boas-vindas (09/12, Davi: "o PIPO já deveria começar a funcionar na tela de seleção dos modelos principais…
+// já poderia começar a tirar as dúvidas nessa tela"): responde sobre a escolha com os dados que a tela mostra
+ipcMain.handle('pipo:perguntar', async (_e, { pergunta = '', contexto = '', historico = [], falar = false } = {}) => {
+  if (!String(config.data.modeloDaVoz || '').trim()) return { ok: false, error: 'sem-modelo' };
+  const { sistemaDoPipoNaEscolha } = require('../src/fala/voz-paralela');
+  const anteriores = (Array.isArray(historico) ? historico : []).slice(-6).filter((m) => m && (m.role === 'user' || m.role === 'assistant')).map((m) => ({ role: m.role, content: String(m.content || '').slice(0, 600) }));
+  return respostaDoLeve([{ role: 'system', content: sistemaDoPipoNaEscolha({ usuario: primeiroNome(), contexto: String(contexto).slice(0, 3000) }) }, ...anteriores, { role: 'user', content: String(pergunta).slice(0, 600) }], { falar, numPredict: 160 });
 });
 // narrar a pesquisa (28/10): uma frase sobre a página que acabou de ser lida — pelo modelo leve, ou pelo código
 // a mesma página narrada pela voz e no chat (31/10) sai uma vez só: a segunda chamada espera a primeira
@@ -2466,11 +2480,88 @@ ipcMain.handle('boasVindas:instalarOllama', async () =>
 
 // a pasta dos modelos do motor próprio: só pela janela do Windows (nunca um caminho vindo da página)
 ipcMain.handle('boasVindas:escolherPastaModelos', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'Pasta dos modelos de IA', defaultPath: pastaDosModelos(), properties: ['openDirectory', 'createDirectory'] });
+  const r = await dialog.showOpenDialog(win || janelaInstalador, { title: 'Pasta dos modelos de IA', defaultPath: pastaDosModelos(), properties: ['openDirectory', 'createDirectory'] });
   if (r.canceled || !r.filePaths[0]) return { ok: false };
   config.save({ pastaModelos: r.filePaths[0] });
   aplicarMotor();
   return { ok: true, pasta: r.filePaths[0] };
+});
+
+/*
+ * O instalador (09/12, Davi: "vamos manter a identidade visual… os modelos de embeddings, SearXNG serão instalados de
+ * forma automática… o reranker deverá aparecer como uma escolha opcional… o Gemma 4 E2B como 'PIPO'… possível
+ * selecionar ou não"): o Setup.exe (NSIS) só copia o app; na primeira abertura esta janela baixa o que faz o AuGPT
+ * funcionar e os opcionais, e no fim abre o app (com a boas-vindas, que fica só com o modelo principal).
+ */
+let janelaInstalador = null;
+function abrirInstalador(query = {}) {
+  janelaInstalador = new BrowserWindow({
+    width: 1000,
+    height: 640,
+    resizable: false,
+    maximizable: false,
+    frame: false,
+    backgroundColor: '#0b0806',
+    title: 'Instalador do AuGPT',
+    icon: ICONE,
+    show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, spellcheck: false },
+  });
+  janelaInstalador.loadFile(path.join(__dirname, '..', 'renderer', 'instalador.html'), { query });
+  janelaInstalador.once('ready-to-show', () => janelaInstalador.show());
+  janelaInstalador.on('closed', () => (janelaInstalador = null));
+  if (process.argv.includes('--dev')) janelaInstalador.webContents.openDevTools({ mode: 'detach' });
+}
+const ATALHO_NA_AREA = () => path.join(app.getPath('desktop'), 'AuGPT.lnk');
+ipcMain.handle('instalador:estado', () => ({
+  versao: app.getVersion(),
+  atalho: fs.existsSync(ATALHO_NA_AREA()),
+  comWindows: app.isPackaged ? app.getLoginItemSettings().openAtLogin : false,
+  reranker: reranker().estado(),
+  // o Pipo: o modelo leve (catálogo do motor próprio), a fala (Supertonic), o ditado (Whisper) e o modelo pequeno da escuta
+  pipo: {
+    modeloMB: Math.round((require('../src/llm/baixar-modelos').catalogo().find((m) => m.id === 'gemma4:e2b-it-qat')?.bytes || 0) / 1e6),
+    voz: voz?.estado() || null,
+    ditado: ditado?.estado() || null,
+  },
+}));
+// atalho e "abrir com o Windows" só no app instalado (no npm start o executável é o do Electron)
+ipcMain.handle('instalador:opcoes', (_e, { atalho, comWindows } = {}) => {
+  if (!app.isPackaged || process.platform !== 'win32') return { ok: true, simulado: true };
+  if (atalho === true) shell.writeShortcutLink(ATALHO_NA_AREA(), { target: process.execPath, icon: process.execPath, iconIndex: 0, appUserModelId: 'com.davi.augpt' });
+  if (atalho === false) fs.rmSync(ATALHO_NA_AREA(), { force: true });
+  if (typeof comWindows === 'boolean') app.setLoginItemSettings({ openAtLogin: comWindows });
+  return { ok: true };
+});
+// o motor sozinho (quem já tinha os modelos de apoio no Ollama não baixaria o programa com nenhum modelo)
+ipcMain.handle('instalador:motor', async () => {
+  try {
+    await instalarProgramaDoMotor((p) => enviar('ollama-pull-progresso', { status: p.texto, total: 100, completed: p.porcento ?? null }));
+    aplicarMotor();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+ipcMain.handle('instalador:janela', (_e, acao) => {
+  if (acao === 'minimizar') janelaInstalador?.minimize();
+  if (acao === 'fechar') janelaInstalador?.close();
+});
+// fim: grava o que foi instalado, liga a busca e abre o app (a boas-vindas escolhe o modelo principal)
+ipcMain.handle('instalador:concluir', async (_e, { pipo = false } = {}) => {
+  config.save({
+    instaladorConcluido: true,
+    embedModel: 'nomic-embed-text',
+    // o Pipo: o modelo leve conversa pela voz enquanto o principal pesquisa — só com a voz e a escuta instaladas
+    ...(pipo ? { modeloDaVoz: 'gemma4:e2b-it-qat', ouvirChamada: Boolean(voz?.instalada() && ditado?.instalado()), ...(/^(gpt)?$/i.test(config.data.nomeDaChamada || '') ? { nomeDaChamada: 'Pipo' } : {}) } : {}),
+    ...(searxngRuntime.estaInstalado() ? { usarSearxngEmbutido: true } : {}),
+  });
+  if (config.data.usarSearxngEmbutido && searxngRuntime.estaInstalado() && !searxngRuntime.rodando) searxngRuntime.iniciar().catch(() => {});
+  aplicarNomeDaChamada(); // a escuta passa a atender pelo "Pipo"
+  if (agent) Object.assign(agent.config, configParaAgente());
+  if (!win || win.isDestroyed()) criarJanela();
+  janelaInstalador?.close();
+  return { ok: true };
 });
 
 ipcMain.handle('boasVindas:ligarOllama', () => ollamaRuntime.localizarEIniciar(config.data.host));
@@ -2515,7 +2606,18 @@ ipcMain.handle('atualizacao:instalar', async () => {
   try {
     const info = await atualizador.verificar({ atual: app.getVersion() });
     if (!info.disponivel) return { ok: false, error: 'você já está na versão mais nova' };
-    const exe = await atualizador.baixar(info, { dir: path.join(app.getPath('temp'), 'augpt-atualizacao'), emitir: (p) => enviar('atualizacao-progresso', p) });
+    // 09/12 (Davi: "adote essa nova tela do instalador para quando formos atualizar o AuGPT"): o download aparece na
+    // janela do instalador, no lugar da principal; se falhar, a principal volta
+    if (!janelaInstalador || janelaInstalador.isDestroyed()) abrirInstalador({ modo: 'atualizar', versao: info.versao, de: app.getVersion() });
+    win?.hide();
+    let exe;
+    try {
+      exe = await atualizador.baixar(info, { dir: path.join(app.getPath('temp'), 'augpt-atualizacao'), emitir: (p) => enviar('atualizacao-progresso', p) });
+    } catch (err) {
+      janelaInstalador?.close();
+      win?.show();
+      throw err;
+    }
     // o instalador (NSIS) troca os arquivos com o app fechado e abre a versão nova no fim
     require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore' }).unref();
     setTimeout(() => app.quit(), 800);
@@ -3621,8 +3723,12 @@ app.whenReady().then(() => {
   setTimeout(atualizarBuscaLocal, 2 * 60_000);
   setInterval(atualizarBuscaLocal, 6 * 3600_000);
   voz = new Voz(path.join(app.getPath('userData'), 'componentes', 'voz'));
-  // 1/11: a voz natural (Qwen3-TTS) saiu — quem tinha escolhido uma delas ("qwen:eric") volta para a padrão do Kokoro
-  if (!require('../src/fala/voz').VOZES[config.data.vozNome || 'pm_alex']) config.save({ vozNome: 'pm_alex' });
+  // 1/11: a voz natural (Qwen3-TTS) saiu; 09/12: o Kokoro deu lugar ao Supertonic — a voz salva que não existe mais
+  // vira a do mesmo jeito (a feminina pf_dora → F1) ou a padrão (M1)
+  {
+    const { VOZES, VOZ_PADRAO } = require('../src/fala/voz');
+    if (!VOZES[config.data.vozNome]) config.save({ vozNome: config.data.vozNome === 'pf_dora' ? 'F1' : VOZ_PADRAO });
+  }
   carregarRegistroDaEscuta();
   aplicarNomeDaChamada();
   // 25/10: sai do treino o que não soa como "GPT" ("somdebarulho" — o teclado — chamava o AuGPT)
@@ -3645,7 +3751,9 @@ app.whenReady().then(() => {
   if (config.data.usarSearxngEmbutido && searxngRuntime.estaInstalado()) {
     searxngRuntime.iniciar().catch((err) => console.warn('SearXNG embutido:', err.message));
   }
-  criarJanela();
+  // a primeira abertura (09/12): o instalador antes da janela do app (renderer/instalador.html); --instalador força
+  if (process.argv.includes('--instalador') || (config.data.instaladorConcluido !== true && config.data.boasVindasConcluida !== true)) abrirInstalador();
+  else criarJanela();
   iniciarAgendador();
   procurarAtualizacaoAoAbrir();
 

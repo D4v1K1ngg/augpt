@@ -1,6 +1,8 @@
 'use strict';
 
-/* Tela de boas-vindas (15/10; refeita em 22/10 em tela cheia e em 3 passos, pedido do Davi).
+/* Tela de boas-vindas (15/10; refeita em 22/10 em tela cheia; 09/12 em camadas, com a cara do instalador: 1. a abertura,
+ * sem campos, com o idioma num ícone no canto; 2. o nome (opcional) e o Pipo; 3. o modelo principal, com o Pipo tirando
+ * dúvidas; 4. tudo pronto). Abaixo, a descrição de antes (22/10):
  *  1. Boas-vindas: o idioma (detectado do Windows, trocável aqui) e o nome (opcional).
  *  2. Seu computador: a escolha do modelo principal (com a recomendação) e o conteúdo adicional, que
  *     baixa sozinho mostrando o que é e para quê (08/12). O modelo principal só baixa no clique.
@@ -62,6 +64,7 @@ function etapa({ titulo, situacao, texto, corpo = [], acoes = [], progresso = nu
 
 function pintarIdioma() {
   const ativo = window.i18n?.idioma || 'pt';
+  $('bvIdiomaSigla').textContent = ativo.toUpperCase();
   $('bvIdiomas').querySelectorAll('button').forEach((b) => {
     const sim = b.dataset.idioma === ativo;
     b.classList.toggle('ativo', sim);
@@ -76,14 +79,25 @@ $('bvIdiomas').addEventListener('click', (e) => {
   // o que bate com o Windows fica "automático" (segue o sistema se ele mudar); o outro é escolha
   bv.idioma = b.dataset.idioma === window.i18n?.detectado() ? '' : b.dataset.idioma;
   window.i18n?.definir(bv.idioma);
+  abrirMenuDoIdioma(false);
+});
+// o idioma vem do Windows: um ícone no canto abre a troca
+function abrirMenuDoIdioma(sim) {
+  $('bvIdiomas').hidden = !sim;
+  $('bvIdiomaBotao').setAttribute('aria-expanded', String(sim));
+}
+$('bvIdiomaBotao').addEventListener('click', () => abrirMenuDoIdioma($('bvIdiomas').hidden));
+document.addEventListener('click', (e) => {
+  if (!$('bvIdiomas').hidden && !e.target.closest('.bv-idioma')) abrirMenuDoIdioma(false);
 });
 
 // trocar o idioma refaz o que é montado pelo código (o texto fixo o i18n troca sozinho)
 window.addEventListener('idioma', () => {
   if ($('boasVindas').hidden) return;
   pintarIdioma();
-  if (bv.passo === 2) pintar();
-  if (bv.passo === 3) pintarPronto();
+  if (bv.passo === 2) pintarPipo();
+  if (bv.passo === 3) pintar();
+  if (bv.passo === 4) pintarPronto();
 });
 
 /* ============================ passo 2: o modelo principal e o conteúdo adicional ============================ */
@@ -95,7 +109,7 @@ window.addEventListener('idioma', () => {
  * em Ajustes → Componentes.
  */
 
-const escolhidoDe = (rec) => [rec.principal, ...rec.alternativas].find((m) => m.nome === (bv.escolhido || rec.principal.nome)) || rec.principal;
+const escolhidoDe = (rec) => [rec.principal, ...rec.alternativas, { nome: 'gemma4:e2b-it-qat', rotulo: 'Gemma 4 E2B', downloadGB: 3.4 }].find((m) => m.nome === (bv.escolhido || rec.principal.nome)) || rec.principal;
 
 /** O que faz o AuGPT funcionar, na ordem em que baixa: { chave, titulo, tamanho, porque, feito, baixar } */
 function essenciais(e) {
@@ -148,127 +162,103 @@ const tentarDeNovo = (chave) => {
   prepararSozinho();
 };
 
+/*
+ * O passo 2 redesenhado (09/12, com a cara do instalador): a placa e a memória numa linha, os modelos principais em
+ * linhas para escolher (o recomendado marcado, com o porquê), "Decidir depois" e o botão que baixa e segue sozinho.
+ * O conteúdo adicional já vem do instalador; se faltar algo (quem pulou o instalador), baixa sozinho e aparece numa linha.
+ */
+const DEPOIS = '__depois';
+const PIPO = 'gemma4:e2b-it-qat';
 function pintar() {
   const e = bv.estado;
   const lista = $('bvEtapas');
   lista.replaceChildren();
   if (!e) {
     lista.append(h('li', { class: 'bv-carregando' }, t('Verificando o computador…')));
-    $('bvIr3').disabled = true;
+    $('bvIr4').disabled = true;
     return;
   }
   const c = e.computador;
   const rec = e.recomendacao;
-  const gpu = c.gpus?.length ? c.gpus.map((g) => `${g.nome} · ${gb(g.vramGB)}`).join(', ') : t('nenhuma placa de vídeo com memória dedicada encontrada');
-
-  // 1. computador
-  lista.append(
-    etapa({
-      titulo: t('Seu computador'),
-      situacao: rec.avisos.length ? 'aviso' : 'ok',
-      corpo: [
-        h('ul', { class: 'bv-ficha' },
-          h('li', {}, h('span', {}, t('Processador')), c.cpu || '—', ` (${t('{n} núcleos', { n: c.nucleos })})`),
-          h('li', {}, h('span', {}, t('Memória RAM')), gb(c.ramTotalGB)),
-          h('li', {}, h('span', {}, t('Placa de vídeo')), gpu),
-          h('li', {}, h('span', {}, t('Espaço livre')), c.discoLivreGB != null ? t('{gb} (disco dos modelos)', { gb: gb(c.discoLivreGB) }) : '—')
-        ),
-        ...rec.avisos.map((a) => h('p', { class: 'bv-aviso' }, `⚠ ${tt(a)}`)),
-      ],
-    })
-  );
-
-  // 2. só sem o motor próprio (quem trocou para o Ollama em Ajustes): o Ollama precisa estar ligado
   const motor = e.motor;
   const ollamaOk = Boolean(motor) || e.ollama.online;
-  if (!motor)
+  const placa = c.gpus?.length ? c.gpus.map((g) => `${g.nome} · ${gb(g.vramGB)}`).join(', ') : t('sem placa de vídeo dedicada');
+  lista.append(h('li', { class: 'bv-chip' }, placa, ' · ', t('{gb} de RAM', { gb: gb(c.ramTotalGB) })));
+  for (const a of rec.avisos) lista.append(h('li', { class: 'bv-aviso' }, `⚠ ${tt(a)}`));
+
+  // só sem o motor próprio (quem trocou para o Ollama em Ajustes): o Ollama precisa estar ligado
+  if (!motor && !ollamaOk)
     lista.append(
       etapa({
         titulo: t('Ollama (o programa que roda a IA)'),
-        situacao: ollamaOk ? 'ok' : 'falta',
-        texto: ollamaOk
-          ? t('Instalado e ligado.')
-          : e.ollama.instalado
-            ? t('Instalado, mas desligado.')
-            : e.plataforma === 'win32'
-              ? t('Não está instalado. O AuGPT instala pelo winget (pacote oficial) ou pelo instalador oficial do site ollama.com.')
-              : t('Não está instalado. No Mac e no Linux a instalação pede senha de administrador; clique para ver como instalar.'),
+        situacao: 'falta',
+        texto: e.ollama.instalado ? t('Instalado, mas desligado.') : e.plataforma === 'win32' ? t('Não está instalado. O AuGPT instala pelo winget (pacote oficial) ou pelo instalador oficial do site ollama.com.') : t('Não está instalado. No Mac e no Linux a instalação pede senha de administrador; clique para ver como instalar.'),
         progresso: bv.progressoOllama,
-        acoes: ollamaOk
-          ? []
-          : e.ollama.instalado
-            ? [h('button', { class: 'btn-primario', disabled: bv.ocupado, onclick: ligarOllama }, t('Ligar o Ollama'))]
-            : [h('button', { class: 'btn-primario', disabled: bv.ocupado, onclick: instalarOllama }, t('Instalar o Ollama'))],
+        acoes: [e.ollama.instalado ? h('button', { class: 'btn-primario', disabled: bv.ocupado, onclick: ligarOllama }, t('Ligar o Ollama')) : h('button', { class: 'btn-primario', disabled: bv.ocupado, onclick: instalarOllama }, t('Instalar o Ollama'))],
       })
     );
 
-  // 3. o modelo principal: a única escolha, já com a recomendação marcada
-  const escolhido = escolhidoDe(rec);
-  const temPrincipal = temModelo(escolhido.nome);
-  const baixandoPrincipal = bv.atual === escolhido.nome;
-  const seletor = h('select', { class: 'bv-seletor', 'aria-label': t('Outro modelo principal'), disabled: baixandoPrincipal },
-    ...[rec.principal, ...rec.alternativas].map((m) => {
-      const op = h('option', { value: m.nome }, `${m.rotulo} · ${gb(m.downloadGB)}${m.nome === rec.principal.nome ? t(' · recomendado') : m.cabe === false ? t(' · pesado para este PC') : ''}${temModelo(m.nome) ? ' ✓' : ''}`);
-      if (m.nome === escolhido.nome) op.selected = true;
-      return op;
-    })
-  );
-  seletor.addEventListener('change', () => {
-    bv.escolhido = seletor.value;
-    bv.modeloConfirmado = false;
-    pintar();
-  });
-  const erroPrincipal = bv.falhou[escolhido.nome];
-  lista.append(
-    etapa({
-      titulo: t('Modelo de IA principal'),
-      situacao: temPrincipal ? 'ok' : 'falta',
-      texto: t('Recomendado para este PC: {rotulo} — {motivo}.', { rotulo: rec.principal.rotulo, motivo: tt(rec.principal.motivo) }),
-      corpo: [
-        h('label', { class: 'bv-outro' }, t('Modelo principal: '), seletor),
-        motor ? h('p', { class: 'bv-pasta' }, t('Fica em '), h('code', {}, motor.pasta), motor.livreGB != null ? h('small', {}, ` · ${t('{gb} livres', { gb: gb(motor.livreGB) })} · `) : ' · ', h('button', { class: 'btn-linha', type: 'button', disabled: bv.ocupado || baixandoPrincipal, onclick: escolherPasta }, t('Escolher outra pasta'))) : null,
-        erroPrincipal ? h('p', { class: 'bv-aviso' }, `⚠ ${erroPrincipal}`) : null,
-      ],
-      progresso: baixandoPrincipal ? bv.progresso : null,
-      acoes: temPrincipal || baixandoPrincipal
-        ? []
-        : erroPrincipal
-          ? [h('button', { class: 'btn-primario', onclick: () => tentarDeNovo(escolhido.nome) }, t('Tentar de novo'))]
-          : bv.modeloConfirmado
-            ? [h('span', { class: 'bv-modelo-papel' }, t('na fila — baixa depois do conteúdo adicional'))]
-            : [h('button', { class: 'btn-primario', disabled: !ollamaOk, onclick: () => { bv.modeloConfirmado = true; prepararSozinho(); pintar(); } }, t('Baixar o {rotulo} ({gb})', { rotulo: escolhido.rotulo, gb: gb(escolhido.downloadGB) }))],
-    })
-  );
-
-  // 4. o conteúdo adicional: baixa sozinho, cada um com o tamanho e o porquê
-  const itens = essenciais(e);
-  const situacaoDe = (x) => {
-    if (x.feito) return h('span', { class: 'bv-instalado' }, t('pronto ✓'));
-    if (bv.falhou[x.chave]) return h('button', { class: 'btn-secundario', title: bv.falhou[x.chave], onclick: () => tentarDeNovo(x.chave) }, t('falhou — tentar de novo'));
-    if (bv.atual === x.chave || (x.chave === 'motor' && bv.atual && bv.atual !== 'busca')) return h('span', { class: 'bv-modelo-papel' }, t('baixando…'));
-    if (!x.baixar && x.chave !== 'motor') return h('span', { class: 'bv-modelo-papel' }, t('precisa do Ollama ligado'));
-    return h('span', { class: 'bv-modelo-papel' }, t('na fila'));
+  const escolhido = bv.escolhido === DEPOIS ? null : escolhidoDe(rec);
+  const baixando = escolhido && bv.atual === escolhido.nome;
+  const linha = ({ valor, titulo, detalhe, direita, pesado = false }) => {
+    const radio = h('input', { type: 'radio', name: 'bvModelo', value: valor, disabled: Boolean(bv.atual && bv.atual !== 'busca' && !essenciais(e).some((x) => x.chave === bv.atual)) });
+    radio.checked = valor === (escolhido?.nome ?? DEPOIS);
+    radio.addEventListener('change', () => {
+      bv.escolhido = valor;
+      bv.modeloConfirmado = false;
+      pintar();
+    });
+    return h('li', {}, h('label', { class: `bv-linha${pesado ? ' pesado' : ''}` }, radio, h('span', {}, h('b', {}, titulo), detalhe ? h('small', {}, detalhe) : null), h('span', { class: 'r' }, direita)));
   };
-  const erros = itens.filter((x) => bv.falhou[x.chave]);
+  const tamanhoOu = (m) => (temModelo(m.nome) ? h('span', { class: 'bv-ok' }, t('instalado ✓')) : gb(m.downloadGB));
   lista.append(
-    etapa({
-      titulo: t('Conteúdo adicional'),
-      situacao: itens.every((x) => x.feito) ? 'ok' : erros.length ? 'aviso' : 'falta',
-      texto: t('Baixa sozinho, um de cada vez: é o que faz o AuGPT funcionar. Tudo vem dos sites oficiais e fica neste computador.'),
-      corpo: [
-        h('ul', { class: 'bv-modelos' },
-          ...itens.map((x) => h('li', { class: 'bv-modelo' }, h('span', { class: 'bv-modelo-nome' }, x.titulo, h('small', {}, ` · ${x.tamanho}`), h('br'), h('small', {}, x.porque)), situacaoDe(x)))
-        ),
-        ...erros.map((x) => h('p', { class: 'bv-aviso' }, `⚠ ${x.titulo}: ${bv.falhou[x.chave]}`)),
-      ],
-      progresso: itens.some((x) => x.chave === bv.atual) ? bv.progresso : null,
-    })
+    h('li', {}, h('ul', { class: 'bv-linhas' },
+      linha({ valor: rec.principal.nome, titulo: rec.principal.rotulo, detalhe: `${tt(rec.principal.motivo)}.`, direita: temModelo(rec.principal.nome) ? tamanhoOu(rec.principal) : h('span', {}, h('span', { class: 'bv-tag' }, t('Recomendado')), ` ${gb(rec.principal.downloadGB)}`) }),
+      ...rec.alternativas.map((m) => linha({ valor: m.nome, titulo: m.rotulo, detalhe: m.cabe === false ? t('pesado para este PC: ficaria lento') : '', direita: tamanhoOu(m), pesado: m.cabe === false })),
+      // o modelo do Pipo, baixado pelo instalador, também pesquisa (09/12: 9,0 contra 8,9 do Qwen 9B nas 8 perguntas
+      // da régua de qualidade; mais fraco em comparação e método)
+      ...(temModelo(PIPO) && !rec.alternativas.some((m) => m.nome === PIPO) ? [linha({ valor: PIPO, titulo: t('Gemma 4 E2B (o modelo do Pipo)'), detalhe: t('Já está baixado. Bom nas perguntas do dia a dia; mais fraco em comparações e análises.'), direita: tamanhoOu({ nome: PIPO }) })] : []),
+      linha({ valor: DEPOIS, titulo: t('Decidir depois'), detalhe: t('O AuGPT abre sem modelo principal; dá para baixar em Ajustes → Modelos quando quiser.'), direita: '' })
+    ))
   );
-  lista.append(h('li', { class: 'bv-nota' }, t('Voz, vídeos do YouTube, texto de imagens e criar imagens são opcionais: ficam em Ajustes → Componentes, quando quiser.')));
+  if (motor) lista.append(h('li', { class: 'bv-pasta' }, t('Fica em '), h('code', {}, motor.pasta), motor.livreGB != null ? ` · ${t('{gb} livres', { gb: gb(motor.livreGB) })} · ` : ' · ', h('button', { class: 'btn-linha', type: 'button', disabled: bv.ocupado || baixando, onclick: escolherPasta }, t('Escolher outra pasta'))));
+  if (baixando && bv.progresso) lista.append(h('li', { class: 'bv-progresso' }, h('div', { class: 'bv-barra', style: `width:${bv.progresso.porcento ?? 0}%` }), h('span', {}, bv.progresso.texto || '')));
+  if (escolhido && bv.falhou[escolhido.nome]) lista.append(h('li', { class: 'bv-aviso' }, `⚠ ${bv.falhou[escolhido.nome]}`));
 
-  const pronto = ollamaOk && temPrincipal && temModelo(rec.embedding.nome);
-  $('bvIr3').disabled = !pronto;
-  $('bvFalta').textContent = pronto ? '' : bv.preparando ? t('Baixando — dá para continuar quando o modelo principal terminar.') : motor ? t('Falta o modelo principal. Dá para pular e preparar depois em Ajustes.') : t('Falta o essencial: o Ollama ligado e os dois modelos. Dá para pular e preparar depois em Ajustes.');
+  // o conteúdo adicional (o instalador já baixou; aqui só o que faltar)
+  const faltam = essenciais(e).filter((x) => !x.feito);
+  if (faltam.length) {
+    const agora = faltam.find((x) => x.chave === bv.atual || (x.chave === 'motor' && bv.atual));
+    const erros = faltam.filter((x) => bv.falhou[x.chave]);
+    lista.append(h('li', { class: 'bv-adicional' },
+      erros.length ? `⚠ ${t('Não baixou: {itens}.', { itens: erros.map((x) => x.titulo).join(', ') })}` : t('Baixando o conteúdo adicional: {itens}.', { itens: faltam.map((x) => `${x.titulo} (${x.tamanho})`).join(', ') }),
+      agora && bv.progresso && !baixando ? ` ${bv.progresso.texto || ''}` : '',
+      erros.length ? h('button', { class: 'btn-linha', type: 'button', onclick: () => { for (const x of erros) delete bv.falhou[x.chave]; prepararSozinho(); } }, t('Tentar de novo')) : null
+    ));
+  }
+
+  // o botão: baixa o escolhido e segue sozinho quando termina
+  const temPrincipal = escolhido && temModelo(escolhido.nome);
+  if (bv.modeloConfirmado && temPrincipal && bv.passo === 3) {
+    bv.modeloConfirmado = false;
+    setTimeout(() => irPara(4), 400);
+  }
+  const ir = $('bvIr4');
+  ir.disabled = Boolean(baixando || (escolhido && !ollamaOk) || (bv.modeloConfirmado && !bv.falhou[escolhido?.nome]));
+  ir.textContent = !escolhido || temPrincipal ? t('Continuar') : baixando || bv.modeloConfirmado ? t('Baixando…') : t('Baixar o {rotulo} ({gb})', { rotulo: escolhido.rotulo, gb: gb(escolhido.downloadGB) });
+  $('bvFalta').textContent = '';
+}
+
+/** Continuar: com o modelo escolhido instalado (ou "decidir depois"), segue; senão, baixa e segue quando terminar. */
+function continuarDoPasso2() {
+  const e = bv.estado;
+  if (!e) return;
+  const escolhido = bv.escolhido === DEPOIS ? null : escolhidoDe(e.recomendacao);
+  if (!escolhido || temModelo(escolhido.nome)) return irPara(4);
+  delete bv.falhou[escolhido.nome];
+  bv.modeloConfirmado = true;
+  prepararSozinho();
+  pintar();
 }
 
 async function verificar() {
@@ -284,7 +274,7 @@ async function verificar() {
     return;
   }
   pintar();
-  if (bv.passo === 2) prepararSozinho();
+  if (bv.passo === 3) prepararSozinho();
 }
 
 async function ocupar(tarefa) {
@@ -347,11 +337,76 @@ function pintarPronto() {
   );
 }
 
+/* ============================ o Pipo na escolha do modelo (09/12) ============================ */
+/*
+ * Davi: "para as pessoas que escolheram no instalador baixar o Gemma 4 E2B, o PIPO já deveria começar a funcionar na tela
+ * de seleção dos modelos principais, dessa forma ele já poderia começar a tirar as dúvidas nessa tela". Uma conversa
+ * curta ao lado da lista: escrita ou pela voz (renderer/escuta.js manda para cá); a resposta é falada desde a primeira
+ * frase (pipo:perguntar no processo principal). Os dados que ele usa são os da tela.
+ */
+const pipo = { historico: [], cumprimentou: false, pensando: false };
+
+function contextoDaEscolha() {
+  const e = bv.estado;
+  if (!e) return '';
+  const c = e.computador;
+  const rec = e.recomendacao;
+  const placa = c.gpus?.length ? c.gpus.map((g) => `${g.nome} com ${g.vramGB} GB`).join(', ') : 'sem placa de vídeo dedicada';
+  const escolhido = bv.escolhido === DEPOIS ? null : escolhidoDe(rec);
+  const linhas = [rec.principal, ...rec.alternativas, ...(temModelo(PIPO) ? [{ nome: PIPO, rotulo: 'Gemma 4 E2B (o próprio Pipo; bom no dia a dia, mais fraco em comparações e análises)', downloadGB: 3.4 }] : [])].map(
+    (m) => `- ${m.rotulo}: ${temModelo(m.nome) ? 'já instalado' : `${m.downloadGB} GB para baixar`}${m.nome === rec.principal.nome ? `; RECOMENDADO porque ${rec.principal.motivo}` : ''}${m.cabe === false ? '; pesado para este computador (ficaria lento)' : ''}`
+  );
+  return [`Computador: ${placa}; ${c.ramTotalGB} GB de RAM.`, `Marcado agora: ${escolhido ? escolhido.rotulo : 'decidir depois'}.`, 'Modelos:', ...linhas].join('\n');
+}
+
+function balao(quem, texto) {
+  const b = h('div', { class: `bv-balao ${quem}` }, texto);
+  $('bvPipoConversa').append(b);
+  $('bvPipoConversa').scrollTop = $('bvPipoConversa').scrollHeight;
+  return b;
+}
+
+const vaiFalar = async () => window.i18n?.idioma !== 'en' && (await api.voz.estado().catch(() => ({}))).instalada === true;
+
+window.pipoNaBoasVindas = {
+  // a conversa existe com o modelo leve escolhido (o Pipo baixado no instalador ou em Ajustes)
+  ativo: () => !$('boasVindas').hidden && bv.passo === 3 && Boolean(bv.cfg?.modeloDaVoz),
+  async mostrar() {
+    $('bvPipoAjuda').hidden = !bv.cfg?.modeloDaVoz;
+    if ($('bvPipoAjuda').hidden || pipo.cumprimentou) return;
+    pipo.cumprimentou = true;
+    const nome = $('bvNome').value.trim();
+    const oi = t('Oi{nome}! Ficou em dúvida sobre qual escolher? Pode me perguntar aqui ou falar comigo.', { nome: nome ? `, ${nome}` : '' });
+    balao('pipo', oi);
+    if (await vaiFalar()) window.falaPorVoz?.falar(oi, { resumir: false });
+  },
+  async perguntar(texto) {
+    texto = String(texto || '').trim();
+    if (!texto || pipo.pensando) return;
+    pipo.pensando = true;
+    $('bvPipoOrb').classList.add('pensando');
+    balao('voce', texto);
+    const resposta = balao('pipo', '…');
+    const r = await api.voz.pipo({ pergunta: texto, contexto: contextoDaEscolha(), historico: pipo.historico, falar: await vaiFalar() }).catch((err) => ({ ok: false, error: err.message }));
+    resposta.textContent = r?.ok && r.resposta ? r.resposta : t('Não consegui responder agora. Tente de novo em instantes.');
+    if (r?.ok && r.resposta) pipo.historico.push({ role: 'user', content: texto }, { role: 'assistant', content: r.resposta });
+    $('bvPipoOrb').classList.remove('pensando');
+    pipo.pensando = false;
+  },
+};
+$('bvPipoForm').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const texto = $('bvPipoPergunta').value;
+  $('bvPipoPergunta').value = '';
+  window.pipoNaBoasVindas.perguntar(texto);
+});
+
 /* ============================ navegação ============================ */
 
 function irPara(passo) {
   bv.passo = passo;
-  for (const n of [1, 2, 3]) $(`bvTela${n}`).hidden = n !== passo;
+  for (const n of [1, 2, 3, 4]) $(`bvTela${n}`).hidden = n !== passo;
+  abrirMenuDoIdioma(false);
   $('bvPassos').querySelectorAll('li').forEach((li) => {
     const n = Number(li.dataset.passo);
     li.classList.toggle('feito', n < passo);
@@ -359,12 +414,17 @@ function irPara(passo) {
   });
   $('boasVindas').scrollTop = 0;
   if (passo === 2) {
+    pintarPipo();
+    setTimeout(() => $('bvNome').focus(), 50);
+  }
+  if (passo === 3) {
     if (bv.estado) {
       pintar(); // refeito no idioma de agora
       prepararSozinho();
     } else verificar();
+    window.pipoNaBoasVindas?.mostrar();
   }
-  if (passo === 3) pintarPronto();
+  if (passo === 4) pintarPronto();
 }
 
 async function abrirBoasVindas() {
@@ -372,11 +432,10 @@ async function abrirBoasVindas() {
     const cfg = await api.config.get();
     bv.idioma = cfg.idioma || '';
     $('bvNome').value = cfg.nomeDoUsuario || '';
-    $('bvNomeAssistente').value = cfg.nomeDaChamada && !/^gpt$/i.test(cfg.nomeDaChamada) ? cfg.nomeDaChamada : '';
+    bv.cfg = cfg;
   } catch {
     /* começa em branco */
   }
-  pintarNomesSugeridos();
   $('boasVindas').hidden = false;
   document.body.classList.add('com-boas-vindas');
   pintarIdioma();
@@ -384,18 +443,19 @@ async function abrirBoasVindas() {
   verificar(); // já confere o computador enquanto a pessoa lê o passo 1
 }
 
-/** As sugestões de nome do assistente (renderer/voz.js): um clique preenche o campo. */
-function pintarNomesSugeridos() {
-  const lista = $('bvNomesSugeridos');
-  lista.textContent = '';
-  for (const nome of window.vozDoUsuario?.nomesSugeridos || ['Jarvis', 'Nexus', 'Sexta-feira', 'Aurora']) {
-    const b = h('button', { type: 'button', class: 'chip-nome' }, nome);
-    b.addEventListener('click', () => {
-      $('bvNomeAssistente').value = nome;
-      lista.querySelectorAll('.chip-nome').forEach((x) => x.classList.toggle('ativo', x === b));
-    });
-    lista.append(b);
-  }
+/*
+ * O Pipo (09/12, Davi: "como acabamos de implementar o PIPO faz sentido que ele seja chamado de PIPO… depois se o usuário
+ * quiser alterar o nome ele pode ir nas configurações"): sem campo de nome do assistente — a tela apresenta o Pipo e diz
+ * como chamar. Sem o modelo leve (não baixado no instalador), diz onde ligar.
+ */
+function pintarPipo() {
+  const cfg = bv.cfg || {};
+  const ativo = Boolean(cfg.modeloDaVoz);
+  const nome = !cfg.nomeDaChamada || /^(gpt|augpt)$/i.test(cfg.nomeDaChamada) ? 'Pipo' : cfg.nomeDaChamada;
+  $('bvPipoCartao').classList.toggle('dormindo', !ativo);
+  $('bvPipoTexto').textContent = ativo
+    ? t('Ele conversa com você pela voz enquanto o AuGPT pesquisa. É só chamar: "{nome}, vai chover amanhã?". No próximo passo ele já tira suas dúvidas. Dá para trocar o nome em Ajustes.', { nome })
+    : t('Ele não foi baixado no instalador. Quando quiser conversar pela voz, ele fica em Ajustes → Voz.');
 }
 
 function fecharBoasVindas() {
@@ -405,15 +465,16 @@ function fecharBoasVindas() {
 
 /** Fecha a boas-vindas gravando o nome e o idioma; com `pedido`, já o põe na caixa de mensagem. */
 async function concluir(pedido) {
-  const modelo = bv.escolhido || bv.estado?.recomendacao?.principal?.nome;
-  const pronto = bv.passo === 3;
+  const modelo = bv.escolhido === DEPOIS ? '' : bv.escolhido || bv.estado?.recomendacao?.principal?.nome;
+  const pronto = bv.passo === 4;
   const nome = $('bvNome').value.trim();
-  const nomeAssistente = $('bvNomeAssistente').value.trim().slice(0, 30);
+  // o Pipo (09/12): na primeira vez, quem ainda chama pelo nome de fábrica ("GPT") passa a chamar o Pipo
+  const nomeAssistente = bv.cfg && bv.cfg.boasVindasConcluida !== true && (!bv.cfg.nomeDaChamada || /^gpt$/i.test(bv.cfg.nomeDaChamada)) ? 'Pipo' : '';
   try {
     if (pronto) await api.boasVindas.concluir({ modelo, nome, idioma: bv.idioma });
     else await api.config.set({ boasVindasConcluida: true, nomeDoUsuario: nome, idioma: bv.idioma });
     // o nome que chama pela voz: vazio deixa como está
-    if (nomeAssistente) await api.config.set({ nomeDaChamada: /^(ei )?gpt$/i.test(nomeAssistente) ? 'GPT' : nomeAssistente });
+    if (nomeAssistente) await api.config.set({ nomeDaChamada: nomeAssistente });
   } catch {
     /* abre de novo na próxima vez */
   }
@@ -429,13 +490,15 @@ async function concluir(pedido) {
 
 $('bvIr2').addEventListener('click', () => irPara(2));
 $('bvIr3').addEventListener('click', () => irPara(3));
+$('bvIr4').addEventListener('click', continuarDoPasso2);
 $('bvVoltar1').addEventListener('click', () => irPara(1));
 $('bvVoltar2').addEventListener('click', () => irPara(2));
+$('bvVoltar3').addEventListener('click', () => irPara(3));
 $('bvVerificar').addEventListener('click', () => {
   bv.falhou = {};
   verificar();
 });
-$('bvNome').addEventListener('keydown', (e) => e.key === 'Enter' && irPara(2));
+$('bvNome').addEventListener('keydown', (e) => e.key === 'Enter' && irPara(3));
 // pular também conta como visto: não abre de novo sozinha (continua em Ajustes); guarda o nome e o idioma
 $('bvPular').addEventListener('click', () => concluir());
 $('bvConcluir').addEventListener('click', () => concluir());

@@ -70,6 +70,7 @@ contextBridge.exposeInMainWorld('augpt', {
     falar: (texto, opcoes = {}) => ipcRenderer.invoke('voz:falar', { texto, ...opcoes }),
     parar: () => ipcRenderer.invoke('voz:parar'),
     paralela: (dados) => ipcRenderer.invoke('voz:paralela', dados),
+    pipo: (dados) => ipcRenderer.invoke('pipo:perguntar', dados),
     aquecer: () => ipcRenderer.invoke('voz:aquecer'),
     narrar: (dados) => ipcRenderer.invoke('voz:narrar', dados),
   },
@@ -185,6 +186,14 @@ contextBridge.exposeInMainWorld('augpt', {
     aceleracoes: () => ipcRenderer.invoke('motor:aceleracoes'),
     escolherArquivo: (tipo) => ipcRenderer.invoke('llamacpp:escolherArquivo', tipo),
     salvar: (lista) => ipcRenderer.invoke('llamacpp:salvar', lista),
+  },
+  // o instalador da primeira abertura (09/12, renderer/instalador.js)
+  instalador: {
+    estado: () => ipcRenderer.invoke('instalador:estado'),
+    opcoes: (dados) => ipcRenderer.invoke('instalador:opcoes', dados),
+    janela: (acao) => ipcRenderer.invoke('instalador:janela', acao),
+    motor: () => ipcRenderer.invoke('instalador:motor'),
+    concluir: (dados) => ipcRenderer.invoke('instalador:concluir', dados),
   },
   boasVindas: {
     verificar: () => ipcRenderer.invoke('boasVindas:verificar'),

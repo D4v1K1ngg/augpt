@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+<title>Instalador do AuGPT</title>
+<script src="i18n.js"></script>
+<link rel="stylesheet" href="instalador.css" />
+</head>
+<body>
+<!-- o instalador da primeira abertura (09/12): o visual do protótipo "Instalador do AuGPT" (cortina de luz dourada,
+     janela escura, o Pipo na instalação). A janela do Windows não tem moldura: a cortina é a borda. -->
+<div class="stage">
+ <div class="win" role="dialog" aria-label="Instalador do AuGPT">
+  <div class="top"><span>Instalador do AuGPT</span><div class="ctl"><button id="bMin" aria-label="Minimizar"><svg width="10" height="10"><path d="M0 5h10" stroke="currentColor"/></svg></button><button class="x" id="bClose" aria-label="Fechar"><svg width="10" height="10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg></button></div></div>
+  <div class="body">
+   <section class="page" data-p="0">
+    <div class="hero"><div class="logo"><div class="glow"></div>
+     <svg viewBox="0 0 160 160" aria-hidden="true"><defs>
+      <linearGradient id="gm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3d2"/><stop offset=".35" stop-color="#f0c66b"/><stop offset=".6" stop-color="#b9771f"/><stop offset=".8" stop-color="#f3cf7f"/><stop offset="1" stop-color="#7a4a10"/></linearGradient>
+      <pattern id="st" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="5" height="9" fill="#fff"/></pattern>
+      <mask id="mk"><path d="M80 12l59 34v68l-59 34-59-34V46z" fill="url(#st)"/><path d="M80 34l40 23v46l-40 23-40-23V57z" fill="#000"/></mask>
+      <linearGradient id="g2"><stop offset="0" stop-color="#e07a2e"/><stop offset="1" stop-color="#f5d48a"/></linearGradient></defs>
+      <path d="M80 12l59 34v68l-59 34-59-34V46z" fill="url(#gm)" mask="url(#mk)"/>
+      <path d="M80 40l35 20v40l-35 20-35-20V60z" fill="url(#gm)"/>
+      <path d="M66 103l14-33 14 33M71 92h18" fill="none" stroke="#2a1a08" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+     <div class="flare"><i></i></div></div></div>
+    <span class="pill" id="versao" data-sem-traducao></span>
+    <h1>Bem-vindo ao AuGPT</h1>
+    <p class="sub">Seu agente de pesquisa, rodando no seu PC. Vamos baixar o que ele precisa para funcionar.</p>
+   </section>
+
+   <section class="page" data-p="1">
+    <div class="hero" style="min-height:0"></div>
+    <h1>Onde guardar os modelos</h1>
+    <p class="sub">Os modelos de IA são os arquivos grandes. Pode deixar como está, se preferir.</p>
+    <div class="panel">
+     <div class="path"><code id="pasta" data-sem-traducao>…</code><button class="mini" id="bPasta" type="button">Alterar</button></div>
+     <div class="chip" id="livre"></div>
+     <label class="row"><span><b>Atalho na área de trabalho</b></span><input class="sw" id="oAtalho" type="checkbox" checked></label>
+     <label class="row"><span><b>Abrir com o Windows</b><small>O AuGPT já fica pronto quando você ligar o PC.</small></span><input class="sw" id="oWindows" type="checkbox"></label>
+    </div>
+   </section>
+
+   <section class="page" data-p="2">
+    <div class="hero" style="min-height:0"></div>
+    <h1>O que vai ser baixado</h1>
+    <p class="sub">Tudo vem dos sites oficiais, é conferido e fica só neste computador.</p>
+    <div class="panel lista">
+     <div class="grupo">Você escolhe</div>
+     <label class="row"><span><b>Pipo, o assistente de voz <span class="tag" id="tPipo"></span></b><small>Conversa com você pela voz enquanto o AuGPT pesquisa. Roda só no processador (cerca de 2 GB de RAM).</small></span><input class="sw" id="oPipo" type="checkbox" checked></label>
+     <label class="row"><span><b>Reordenador de trechos <span class="tag" id="tRer"></span></b><small>Confere de novo os trechos achados nas páginas e põe os mais úteis primeiro. Respostas um pouco mais certeiras, pesquisa um pouco mais lenta.</small></span><input class="sw" id="oRer" type="checkbox"></label>
+     <div class="grupo">Vem junto — é o que faz o AuGPT funcionar</div>
+     <div id="automaticos"></div>
+    </div>
+    <p class="cap" id="total"></p>
+   </section>
+
+   <section class="page" data-p="3">
+    <div class="hero"><div class="pipo sleep" id="pipo"><div class="ring"><svg viewBox="0 0 180 180"><defs><linearGradient id="g3"><stop offset="0" stop-color="#e07a2e"/><stop offset="1" stop-color="#f5d48a"/></linearGradient></defs><circle class="bg" cx="90" cy="90" r="82"/><circle class="fg" id="arc" cx="90" cy="90" r="82"/></svg></div><div class="orb"><div class="face"><div class="eyes" id="eyes"><b></b><b></b></div><div class="mouth"></div></div></div><span class="zz" id="zz">z</span><span class="pct" id="pct">0%</span></div></div>
+    <h1 id="iTitulo">Instalando</h1>
+    <p class="sub" id="iSub"></p>
+    <div class="log" id="log" aria-hidden="true" data-sem-traducao></div>
+   </section>
+
+   <section class="page" data-p="4">
+    <div class="hero"><div class="pipo happy" id="pipo2"><div class="orb"><div class="face"><div class="eyes"><b></b><b></b></div><div class="mouth"></div></div></div></div></div>
+    <h1>Tudo pronto</h1>
+    <p class="sub" id="fimSub"></p>
+    <div class="panel falhas" id="falhas"></div>
+   </section>
+  </div>
+  <div class="foot">
+   <div class="dash" id="dash"></div>
+   <span class="terms" id="terms">Código aberto, licença MIT</span>
+   <button class="btn ghost" id="bVoltar">Voltar</button>
+   <button class="btn" id="bSeguir"><span id="seguirTxt">Começar</span><kbd>↵</kbd></button>
+  </div>
+ </div>
+</div>
+<script src="instalador.js"></script>
+</body>
+</html>

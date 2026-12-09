@@ -1,34 +1,39 @@
 'use strict';
 
 /**
- * A voz do AuGPT (27/10, pedido do Davi: "estilo Jarvis"): o Kokoro-82M (Apache 2.0) no processador.
- * Medido no Ryzen 7 7800X3D: o modelo completo (fp32) fala 8,4× mais rápido que o tempo real — uma
- * frase de 6 s fica pronta em 0,75 s; o compacto (q8) só 1,9× (o motor faz int8 devagar no processador).
+ * A voz do AuGPT, no processador. 27/10: o Kokoro-82M ("estilo Jarvis"). 09/12, Davi: o Kokoro soava "um gringo
+ * tentando falar português" — mesmo com os fonemas do eSpeak (como ele foi treinado). Ouvidos lado a lado o Piper
+ * (sotaque nativo, mas com cortes e erros) e o Supertonic 3, o Davi escolheu o Supertonic 3 (Supertone, OpenRAIL-M,
+ * 31 línguas, ONNX): a voz masculina M1 e a feminina F1.
  *
- * Nada vem no instalador: em Ajustes → Geral → Voz do AuGPT, um clique baixa (com SHA-256 conferido)
+ * Medido no Ryzen 7 7800X3D: ~25 s de fala em ~4 s (6× o tempo real), a 1ª frase em ~0,36 s. Ele lê o texto, letra
+ * por letra (não aceita fonemas): os números, as siglas e os sites vêm preparados por fonemas-pt-br.js (textoParaLer).
+ * Ajustes ouvidos pelo Davi: a M1 a 1,05× (a 1,0× ela tropeçou: "e, fim no fim"); a F1 a 1,0× — a 1,05× embolava
+ * palavras ("aqui ou" → "que ou"); e nas duas o silêncio das pontas aparado e as pausas longas das vírgulas (até
+ * 0,44 s, irregulares) limitadas a ~0,2 s, como no OmniVoice do Estúdio.
+ *
+ * Nada vem no instalador do Windows: Ajustes → Voz (ou o instalador do AuGPT, com o Pipo) baixa, com SHA-256 conferido,
  *   - o motor ONNX (onnxruntime-node, MIT, do npm) — só o binário do seu sistema fica (~34 MB);
- *   - o modelo (Hugging Face, revisão fixa) e as vozes.
- * O texto vira fonemas por src/fala/fonemas-pt-br.js (o kokoro-js só faz inglês); o tokenizador do Kokoro
- * é uma tabela símbolo → número, lida do tokenizer.json — sem o transformers.js.
+ *   - o modelo (Hugging Face, revisão fixa, ~400 MB) e as duas vozes.
  */
 
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { baixarConferindo } = require('../gerador-de-imagens');
-const { textoEmFonemas } = require('./fonemas-pt-br');
+const { textoParaLer } = require('./fonemas-pt-br');
 
-const REV = '1939ad2a8e416c0acfeecc08a694d14ef25f2231';
-const HF = `https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/${REV}`;
+const REV = '3cadd1ee6394adea1bd021217a0e650ede09a323';
+const HF = `https://huggingface.co/Supertone/supertonic-3/resolve/${REV}`;
 const ARQUIVOS = [
-  { nome: 'config.json', bytes: 44, sha256: 'df34b4f930b23447cd4dc410fabfb42eb3f24e803e6c3f97d618fb359380a36f' },
-  { nome: 'tokenizer.json', bytes: 3497, sha256: '77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34' },
-  { nome: 'tokenizer_config.json', bytes: 113, sha256: 'be1cb066d6ef6b074b3f15e6a6dd21ac88ff3cdaedf325f0aaed686c70f75d20' },
-  { nome: 'onnx/model.onnx', bytes: 325532232, sha256: '8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb' },
-  { nome: 'voices/pm_alex.bin', bytes: 522240, sha256: '0175c753f59c54e7fd5a995bedef0c5ff2fb67e0043dd3dcb2ae74ec2acbeb2a' },
-  { nome: 'voices/pf_dora.bin', bytes: 522240, sha256: '3da7b5b2d91847ebf5646f57631af6ececae3c29a89cd300f06edf9aa6cfe9ee' },
-  { nome: 'voices/pm_santa.bin', bytes: 522240, sha256: '8b012db3185778afe2e45a62cbad69db73021774fe68dda634bcc748a982eede' },
-  { nome: 'voices/bm_george.bin', bytes: 522240, sha256: 'c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc' },
+  { nome: 'onnx/tts.json', bytes: 8253, sha256: '42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09' },
+  { nome: 'onnx/unicode_indexer.json', bytes: 277676, sha256: '9bf7346e43883a81f8645c81224f786d43c5b57f3641f6e7671a7d6c493cb24f' },
+  { nome: 'onnx/duration_predictor.onnx', bytes: 3700147, sha256: 'c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db' },
+  { nome: 'onnx/text_encoder.onnx', bytes: 36416150, sha256: 'c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff' },
+  { nome: 'onnx/vector_estimator.onnx', bytes: 256534781, sha256: '883ac868ea0275ef0e991524dc64f16b3c0376efd7c320af6b53f5b780d7c61c' },
+  { nome: 'onnx/vocoder.onnx', bytes: 101424195, sha256: '085de76dd8e8d5836d6ca66826601f615939218f90e519f70ee8a36ed2a4c4ba' },
+  { nome: 'voice_styles/M1.json', bytes: 291748, sha256: 'e35604687f5d23694b8e91593a93eec0e4eca6c0b02bb8ed69139ab2ea6b0a5b' },
+  { nome: 'voice_styles/F1.json', bytes: 292046, sha256: 'bbdec6ee00231c2c742ad05483df5334cab3b52fda3ba38e6a07059c4563dbc2' },
 ];
 // do npm (o sha512 do registro conferido em 27/10; aqui, o SHA-256 dos mesmos arquivos)
 const MOTOR = [
@@ -37,13 +42,14 @@ const MOTOR = [
 ];
 const TAMANHO_MB = Math.round((ARQUIVOS.reduce((s, a) => s + a.bytes, 0) + MOTOR.reduce((s, m) => s + m.bytes, 0)) / 1e6);
 
+// a velocidade de cada voz é a que o Davi aprovou ouvindo (09/12); o ajuste de Ajustes multiplica por cima
 const VOZES = {
-  pm_alex: { nome: 'Alex — masculina, brasileira' },
-  pf_dora: { nome: 'Dora — feminina, brasileira' },
-  pm_santa: { nome: 'Santa — masculina, brasileira (mais grave)' },
-  bm_george: { nome: 'George — sotaque britânico ("Jarvis")' },
+  M1: { nome: 'Masculina', velocidade: 1.05 },
+  F1: { nome: 'Feminina', velocidade: 1.0 },
 };
-const TAXA = 24000;
+const VOZ_PADRAO = 'M1';
+const TAXA = 44100;
+const PASSOS = 8; // os passos de refinamento do modelo (16 não melhorou, 09/12)
 
 /* ------------------------------ o pacote do npm (.tgz) ------------------------------ */
 /**
@@ -172,7 +178,7 @@ function textoCorrido(markdown, { maximo = 450, semAviso = false } = {}) {
   return semAviso ? dito.trim() : `${dito.trim()} Os detalhes estão na tela.`;
 }
 
-/** Frases de até ~220 caracteres (o Kokoro aceita até 510 fonemas por vez; frase curta começa a falar antes). */
+/** Frases de até ~220 caracteres (frase curta começa a falar antes). */
 function frasesParaFalar(texto) {
   // só pontuação seguida de espaço encerra a frase (27/10: "R$ 6.999,90" e "teclado.txt" eram cortados no ponto)
   const frases = String(texto || '').split(/(?<=[.!?;…])\s+/);
@@ -188,17 +194,95 @@ function frasesParaFalar(texto) {
   return saida;
 }
 
+/**
+ * As frases em trechos (09/12, Davi: "a voz do Kokoro é muito robótica"): o Kokoro gerando frase por frase recomeça a
+ * entonação a cada ponto — no teste, a pergunta "Ficou em dúvida sobre qual escolher?" saía como afirmação (o Whisper
+ * ouvia ponto final); no trecho junto com as vizinhas, sai pergunta. Junta as frases até ~`maximo` letras (o modelo
+ * aceita ~510 fonemas); com `comecoRapido`, a 1ª frase sai sozinha, para a voz começar logo (~0,3 s).
+ */
+function trechosParaFalar(texto, { comecoRapido = false, maximo = 260 } = {}) {
+  const frases = frasesParaFalar(texto);
+  const saida = comecoRapido && frases.length ? [frases.shift()] : [];
+  let atual = '';
+  for (const f of frases) {
+    if (atual && atual.length + 1 + f.length > maximo) (saida.push(atual), (atual = ''));
+    atual = atual ? `${atual} ${f}` : f;
+  }
+  if (atual) saida.push(atual);
+  return saida;
+}
+
+/**
+ * O silêncio das pontas aparado e as pausas longas encurtadas (09/12: o Supertonic parava até 0,44 s, irregular,
+ * nas vírgulas — o Davi ouviu como erro). Janelas de 20 ms; quieto = 22 dB abaixo do nível da fala (como o
+ * encurtarPausas do Estúdio). No fim, `depois` de silêncio: a emenda com o trecho seguinte.
+ */
+function apararPausas(pcm, taxa, { maxima = 0.2, ponta = 0.03, depois = 0.25, abaixoDb = 22 } = {}) {
+  const jan = Math.round(taxa * 0.02);
+  const n = Math.floor(pcm.length / jan);
+  if (n < 3) return pcm;
+  const rms = new Float64Array(n);
+  for (let j = 0; j < n; j += 1) {
+    let s = 0;
+    for (let k = j * jan; k < (j + 1) * jan; k += 1) s += pcm[k] * pcm[k];
+    rms[j] = Math.sqrt(s / jan);
+  }
+  const nivel = [...rms].sort((a, b) => a - b)[Math.floor(n * 0.9)];
+  const quieta = [...rms].map((v) => v < nivel * 10 ** (-abaixoDb / 20));
+  const primeira = quieta.indexOf(false);
+  if (primeira < 0) return pcm;
+  const ultima = quieta.lastIndexOf(false);
+  const meia = Math.max(1, Math.round(maxima / 0.04));
+  const pontaJ = Math.max(1, Math.round(ponta / 0.02));
+  const manter = [];
+  let ini = Math.max(0, primeira - pontaJ);
+  for (let j = primeira; j <= ultima; ) {
+    if (!quieta[j]) {
+      j += 1;
+      continue;
+    }
+    let k = j;
+    while (k <= ultima && quieta[k]) k += 1;
+    if (k - j > 2 * meia) {
+      manter.push([ini * jan, (j + meia) * jan]);
+      ini = k - meia;
+    }
+    j = k;
+  }
+  manter.push([ini * jan, Math.min(n, ultima + 1 + pontaJ) * jan]);
+  const fade = Math.round(taxa * 0.01);
+  const total = manter.reduce((t, [a, b]) => t + (b - a), 0);
+  const saida = new Float32Array(total + Math.round(taxa * depois));
+  let o = 0;
+  for (const [a, b] of manter) {
+    for (let k = a; k < b; k += 1) {
+      const d = Math.min(k - a, b - 1 - k);
+      saida[o + k - a] = d < fade ? (pcm[k] * d) / fade : pcm[k];
+    }
+    o += b - a;
+  }
+  return saida;
+}
+
+/** O texto como o modelo espera (o pré-processamento do código oficial, nodejs/helper.js): NFKD e a etiqueta do idioma. */
+function textoDoModelo(texto, idioma) {
+  let t = String(texto || '').normalize('NFKD').replace(/\p{Extended_Pictographic}/gu, '');
+  for (const [de, para] of [['–', '-'], ['‑', '-'], ['—', '-'], ['_', ' '], ['“', '"'], ['”', '"'], ['‘', "'"], ['’', "'"], ['´', "'"], ['`', "'"], ['[', ' '], [']', ' '], ['|', ' '], ['/', ' '], ['#', ' '], ['→', ' '], ['←', ' ']]) t = t.split(de).join(para);
+  t = t.replace(/[♥☆♡©\\]/g, '').replace(/ ([,.!?;:'])/g, '$1').replace(/"{2,}/g, '"').replace(/'{2,}/g, "'").replace(/\s+/g, ' ').trim();
+  if (!/[.!?;:,'")\]}…]$/.test(t)) t += '.';
+  return `<${idioma}>${t}</${idioma}>`;
+}
+
 /* ------------------------------ a voz ------------------------------ */
 class Voz {
   /** @param dir pasta do componente (userData/componentes/voz) */
   constructor(dir, { buscar = (...a) => fetch(...a) } = {}) {
     this.dir = dir;
-    this.modelo = path.join(dir, 'kokoro');
+    this.modelo = path.join(dir, 'supertonic');
     this.motor = path.join(dir, 'node_modules');
     this.buscar = buscar;
     this.instalando = false;
-    this.sessao = null;
-    this.vocab = null;
+    this.sessoes = null;
     this.estilos = new Map();
   }
 
@@ -211,7 +295,8 @@ class Voz {
   }
 
   estado() {
-    return { instalada: this.instalada(), instalando: this.instalando, tamanhoMB: TAMANHO_MB, carregada: Boolean(this.sessao), vozes: VOZES };
+    // antiga: a voz de antes (Kokoro) ainda no disco — quem já usava vê que precisa baixar a nova
+    return { instalada: this.instalada(), antiga: !this.instalada() && fs.existsSync(path.join(this.dir, 'kokoro')), instalando: this.instalando, tamanhoMB: TAMANHO_MB, carregada: Boolean(this.sessoes), vozes: VOZES };
   }
 
   /** Um clique em Ajustes: baixa e confere tudo; o que já está certo não baixa de novo. */
@@ -224,7 +309,7 @@ class Voz {
         const alvo = path.join(this.modelo, a.nome);
         if (fs.existsSync(alvo) && fs.statSync(alvo).size === a.bytes) continue;
         fs.mkdirSync(path.dirname(alvo), { recursive: true });
-        await baixarConferindo(`${HF}/${a.nome}`, alvo, { sha256: a.sha256, buscar: this.buscar, emitir, rotulo: a.nome === 'onnx/model.onnx' ? 'o modelo de voz (Kokoro)' : a.nome, total: a.bytes });
+        await baixarConferindo(`${HF}/${a.nome}`, alvo, { sha256: a.sha256, buscar: this.buscar, emitir, rotulo: a.nome.endsWith('.onnx') ? `o modelo de voz (${path.basename(a.nome, '.onnx')})` : a.nome, total: a.bytes });
       }
       const plataforma = `bin/napi-v3/${process.platform}/${process.arch}/`;
       for (const m of MOTOR) {
@@ -238,6 +323,9 @@ class Voz {
         fs.rmSync(tgz, { force: true });
       }
       if (!this.instalada()) throw new Error(`o motor não tem binário para ${process.platform}/${process.arch}`);
+      // a voz de antes (Kokoro, até 09/12) não é mais usada: ~330 MB a menos
+      fs.rmSync(path.join(this.dir, 'kokoro'), { recursive: true, force: true });
+      fs.rmSync(path.join(this.dir, 'espeak'), { recursive: true, force: true });
       emitir({ texto: 'Voz pronta ✓', porcento: 100 });
       return this.estado();
     } finally {
@@ -247,56 +335,69 @@ class Voz {
 
   /** Tira o modelo da memória (07/12: fora do Jarvis, a voz não fica carregada); a próxima fala carrega de novo. */
   async liberar() {
-    const s = this.sessao;
-    this.sessao = null;
+    const s = this.sessoes;
+    this.sessoes = null;
     this.estilos.clear();
-    await s?.release?.().catch(() => {});
+    if (s) await Promise.all(Object.values(s).map((x) => x?.release?.().catch(() => {})));
   }
 
-  /** Carrega o modelo uma vez (~0,5 s com ele no disco). */
+  /** Carrega os quatro modelos uma vez (~1 s com eles no disco). */
   async carregar() {
-    if (this.sessao) return;
+    if (this.sessoes) return;
     if (!this.instalada()) throw new Error('a voz não está instalada (Ajustes → Voz e ditado → Voz do AuGPT)');
     const ort = require(path.join(this.motor, 'onnxruntime-node'));
     this.ort = ort;
-    this.sessao = await ort.InferenceSession.create(path.join(this.modelo, 'onnx', 'model.onnx'), { executionProviders: ['cpu'] });
-    this.vocab = JSON.parse(fs.readFileSync(path.join(this.modelo, 'tokenizer.json'), 'utf8')).model.vocab;
+    const abrir = (n) => ort.InferenceSession.create(path.join(this.modelo, 'onnx', `${n}.onnx`), { executionProviders: ['cpu'] });
+    const [dp, texto, vetor, vocoder] = await Promise.all(['duration_predictor', 'text_encoder', 'vector_estimator', 'vocoder'].map(abrir));
+    this.cfg = JSON.parse(fs.readFileSync(path.join(this.modelo, 'onnx', 'tts.json'), 'utf8'));
+    this.indice = JSON.parse(fs.readFileSync(path.join(this.modelo, 'onnx', 'unicode_indexer.json'), 'utf8'));
+    this.sessoes = { dp, texto, vetor, vocoder };
   }
 
   estilo(voz) {
-    const nome = VOZES[voz] ? voz : 'pm_alex';
+    const nome = VOZES[voz] ? voz : VOZ_PADRAO;
     if (!this.estilos.has(nome)) {
-      const b = fs.readFileSync(path.join(this.modelo, 'voices', `${nome}.bin`));
-      this.estilos.set(nome, new Float32Array(b.buffer, b.byteOffset, b.length / 4));
+      const j = JSON.parse(fs.readFileSync(path.join(this.modelo, 'voice_styles', `${nome}.json`), 'utf8'));
+      const { Tensor } = this.ort;
+      this.estilos.set(nome, { ttl: new Tensor('float32', Float32Array.from(j.style_ttl.data.flat(Infinity)), j.style_ttl.dims), dp: new Tensor('float32', Float32Array.from(j.style_dp.data.flat(Infinity)), j.style_dp.dims) });
     }
     return this.estilos.get(nome);
   }
 
-  /** Fonemas → números (o tokenizador do Kokoro: um símbolo por vez, "$" no começo e no fim). */
-  ids(fonemas) {
-    const lista = [...String(fonemas)].map((c) => this.vocab[c]).filter((n) => n !== undefined).slice(0, 508);
-    return [0, ...lista, 0];
-  }
-
-  /** Uma frase → áudio (Float32Array, 24 kHz). */
-  async sintetizar(frase, { voz = 'pm_alex', velocidade = 1 } = {}) {
+  /** Um trecho → áudio (Float32Array, 44,1 kHz), já com as pausas aparadas. Segue o nodejs/helper.js oficial. */
+  async sintetizar(frase, { voz = VOZ_PADRAO, velocidade = 1, idioma = 'pt' } = {}) {
     await this.carregar();
-    const ids = this.ids(textoEmFonemas(frase));
-    if (ids.length <= 2) return new Float32Array(0);
-    const estilo = this.estilo(voz);
-    const deslocamento = 256 * Math.min(Math.max(ids.length - 2, 0), 509);
+    const texto = (idioma === 'en' ? frase : textoParaLer(frase)).trim(); // as regras de leitura são do português
+    if (!/[\p{L}\p{N}]/u.test(texto)) return new Float32Array(0);
     const { Tensor } = this.ort;
-    const saida = await this.sessao.run({
-      input_ids: new Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]),
-      style: new Tensor('float32', estilo.slice(deslocamento, deslocamento + 256), [1, 256]),
-      speed: new Tensor('float32', Float32Array.of(Math.min(1.5, Math.max(0.7, Number(velocidade) || 1))), [1]),
-    });
-    return saida.waveform.data;
+    const { dp, texto: codificador, vetor, vocoder } = this.sessoes;
+    const ids = [...textoDoModelo(texto, idioma === 'en' ? 'en' : 'pt')].map((c) => this.indice[c.charCodeAt(0)] ?? 0);
+    const idsT = new Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]);
+    const mascara = new Tensor('float32', new Float32Array(ids.length).fill(1), [1, 1, ids.length]);
+    const estilo = this.estilo(voz);
+    const vel = (VOZES[voz] || VOZES[VOZ_PADRAO]).velocidade * Math.min(1.3, Math.max(0.8, Number(velocidade) || 1));
+    const duracao = (await dp.run({ text_ids: idsT, style_dp: estilo.dp, text_mask: mascara })).duration.data[0] / vel;
+    const emb = (await codificador.run({ text_ids: idsT, style_ttl: estilo.ttl, text_mask: mascara })).text_emb;
+    // o ruído inicial (normal) do tamanho da fala; o modelo o refina em PASSOS
+    const { sample_rate: taxa, base_chunk_size: base } = this.cfg.ae;
+    const { chunk_compress_factor: fator, latent_dim: ldim } = this.cfg.ttl;
+    const quadros = Math.ceil((duracao * taxa) / (base * fator));
+    const dim = ldim * fator;
+    let latente = new Float32Array(dim * quadros);
+    for (let i = 0; i < latente.length; i += 1) latente[i] = Math.sqrt(-2 * Math.log(Math.max(1e-10, Math.random()))) * Math.cos(2 * Math.PI * Math.random());
+    const mascLat = new Tensor('float32', new Float32Array(quadros).fill(1), [1, 1, quadros]);
+    const total = new Tensor('float32', Float32Array.of(PASSOS), [1]);
+    for (let passo = 0; passo < PASSOS; passo += 1) {
+      const r = await vetor.run({ noisy_latent: new Tensor('float32', latente, [1, dim, quadros]), text_emb: emb, style_ttl: estilo.ttl, text_mask: mascara, latent_mask: mascLat, total_step: total, current_step: new Tensor('float32', Float32Array.of(passo), [1]) });
+      latente = Float32Array.from(r.denoised_latent.data);
+    }
+    const wav = (await vocoder.run({ latent: new Tensor('float32', latente, [1, dim, quadros]) })).wav_tts.data;
+    return apararPausas(wav.subarray(0, Math.min(wav.length, Math.floor(duracao * taxa))), taxa);
   }
 
-  /** Frase por frase: a 1ª fica pronta em menos de 1 s e já pode tocar enquanto as outras são geradas. */
+  /** Trecho por trecho: o 1º fica pronto em menos de 1 s e já pode tocar enquanto os outros são gerados. */
   async *falar(texto, opcoes = {}) {
-    for (const frase of frasesParaFalar(texto)) {
+    for (const frase of trechosParaFalar(texto, opcoes)) {
       if (opcoes.cancelado?.()) return;
       const pcm = await this.sintetizar(frase, opcoes);
       if (pcm.length) yield { frase, pcm };
@@ -304,4 +405,4 @@ class Voz {
   }
 }
 
-module.exports = { Voz, VOZES, TAXA, textoParaFalar, frasesParaFalar, extrairTgz, ARQUIVOS, MOTOR };
+module.exports = { Voz, VOZES, VOZ_PADRAO, TAXA, textoParaFalar, frasesParaFalar, trechosParaFalar, apararPausas, textoDoModelo, extrairTgz, ARQUIVOS, MOTOR };

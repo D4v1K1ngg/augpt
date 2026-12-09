@@ -9,7 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
-const { textoParaFalar, frasesParaFalar, extrairTgz, ARQUIVOS, MOTOR, Voz } = require('../../src/fala/voz');
+const { textoParaFalar, frasesParaFalar, trechosParaFalar, extrairTgz, ARQUIVOS, MOTOR, Voz } = require('../../src/fala/voz');
 
 const raiz = path.join(__dirname, '../..');
 const ler = (f) => fs.readFileSync(path.join(raiz, f), 'utf8');
@@ -78,16 +78,14 @@ module.exports = [
     },
   },
   {
-    nome: 'voz: tudo o que é baixado tem SHA-256 e revisão fixa; nada instalado sem o clique; o tokenizador põe "$" nas pontas e ignora o que não conhece',
+    nome: 'voz: tudo o que é baixado tem SHA-256 e revisão fixa; nada instalado sem o clique',
     tipo: 'unidade',
     executar() {
       const v = new Voz(path.join(os.tmpdir(), 'augpt-voz-nao-existe'));
-      v.vocab = { $: 0, a: 43, b: 44 };
       return [
         [...ARQUIVOS, ...MOTOR].every((a) => /^[0-9a-f]{64}$/.test(a.sha256) && a.bytes > 0) || 'SHA-256',
         /const REV = '[0-9a-f]{40}';/.test(ler('src/fala/voz.js')) && /resolve\/\$\{REV\}/.test(ler('src/fala/voz.js')) || 'revisão fixa',
         v.instalada() === false || 'sem instalar',
-        JSON.stringify(v.ids('ab?a')) === JSON.stringify([0, 43, 44, 43, 0]) || JSON.stringify(v.ids('ab?a')),
       ];
     },
   },
@@ -136,6 +134,46 @@ module.exports = [
         /window\.addEventListener\('augpt-fala-terminou'[\s\S]{0,200}e\.estado !== 'esperando' \|\| config\?\.conversaContinua === false/.test(escuta) || 'réplica só esperando e ligada',
         /e\.replica && t - e\.chamadaEm > ESPERA_A_REPLICA\) \{\s*avisar\(''\);/.test(escuta) && /!r\.pedido && replica\) \{\s*avisar\(''\);/.test(escuta) || 'réplica some em silêncio',
         /e\.replica = false;/.test(escuta) || 'voltar a esperar zera a réplica',
+      ];
+    },
+  },
+  {
+    nome: 'voz mais natural (09/12): as frases saem em trechos (a entonação de pergunta não se perde no ponto); a 1ª frase da fala sai sozinha para começar logo',
+    tipo: 'unidade',
+    executar() {
+      const t = 'Oi, Davi! Ficou em dúvida? Pode perguntar. O recomendado é o Qwen.';
+      const longo = Array.from({ length: 12 }, (_, i) => `Esta é a frase número ${i} do texto longo.`).join(' ');
+      const main = ler('electron/main.js');
+      return [
+        JSON.stringify(trechosParaFalar(t)) === JSON.stringify([t]) || trechosParaFalar(t),
+        JSON.stringify(trechosParaFalar(t, { comecoRapido: true })) === JSON.stringify(['Oi, Davi!', 'Ficou em dúvida? Pode perguntar. O recomendado é o Qwen.']) || trechosParaFalar(t, { comecoRapido: true }),
+        trechosParaFalar(longo).every((x) => x.length <= 260) && trechosParaFalar(longo).join(' ') === longo || 'trecho longo dividido sem perder nada',
+        main.includes("voz.falar(frases.join(' '), { ...opcoes, comecoRapido })") && main.includes('const comecoRapido = !falado.length;') || 'o app manda o lote junto',
+      ];
+    },
+  },
+  {
+    nome: 'voz Supertonic (09/12, Davi trocou o Kokoro): M1 a 1,05× e F1 a 1,0× (as que ele aprovou ouvindo); as pausas longas viram ~0,2 s e o silêncio das pontas sai; o texto chega com a etiqueta do idioma e os números por extenso; quem tinha a voz feminina do Kokoro fica com a F1; ao instalar, a voz antiga sai do disco',
+    tipo: 'unidade',
+    executar() {
+      const { VOZES, VOZ_PADRAO, TAXA, apararPausas, textoDoModelo } = require('../../src/fala/voz');
+      const { textoParaLer } = require('../../src/fala/fonemas-pt-br');
+      const taxa = 1000;
+      const som = (seg) => Float32Array.from({ length: Math.round(seg * taxa) }, (_, k) => 0.5 * Math.sin(k));
+      const junto = (...p) => { const o = new Float32Array(p.reduce((a, x) => a + x.length, 0)); let n = 0; for (const x of p) { o.set(x, n); n += x.length; } return o; };
+      const pcm = junto(new Float32Array(500), som(1), new Float32Array(600), som(1), new Float32Array(100), som(1), new Float32Array(400));
+      const a = apararPausas(pcm, taxa, { depois: 0 });
+      const main = ler('electron/main.js');
+      const voz = ler('src/fala/voz.js');
+      return [
+        VOZES.M1.velocidade === 1.05 && VOZES.F1.velocidade === 1 && VOZ_PADRAO === 'M1' && TAXA === 44100 || 'as vozes',
+        Math.abs(a.length / taxa - 3.38) < 0.03 || a.length / taxa,
+        textoDoModelo('Oi — Davi [1]', 'pt') === '<pt>Oi - Davi 1.</pt>' || textoDoModelo('Oi — Davi [1]', 'pt'),
+        textoDoModelo('ação', 'pt').length === '<pt>ação.</pt>'.normalize('NFKD').length || 'NFKD',
+        textoParaLer('A RTX custa R$ 10.') === 'A érre tê xis custa dez reais.' || textoParaLer('A RTX custa R$ 10.'),
+        main.includes("config.save({ vozNome: config.data.vozNome === 'pf_dora' ? 'F1' : VOZ_PADRAO })") || 'voz salva antiga',
+        main.includes("taxa: require('../src/fala/voz').TAXA") || 'a taxa vai para a tela',
+        voz.includes("fs.rmSync(path.join(this.dir, 'kokoro')") && !fs.existsSync(path.join(__dirname, '../../src/fala/espeak.js')) || 'o Kokoro e o eSpeak saem',
       ];
     },
   },
