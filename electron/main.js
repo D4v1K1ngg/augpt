@@ -1272,7 +1272,42 @@ ipcMain.handle('voz:falar', async (_e, { texto, resumir = true, parcial = false,
 // a voz em paralelo (28/10, etapa 2 do Jarvis; src/fala/voz-paralela.js): o modelo leve, só na CPU (num_gpu 0),
 // conversa enquanto o principal trabalha — fica carregado por 1 h para responder em ~1,5 s
 const vozParalela = (mensagens, numPredict = 120) => ollama.chat({ host: config.data.host, model: String(config.data.modeloDaVoz || '').trim(), messages: mensagens, pensar: false, temperature: 0.6, numCtx: 2048, numPredict, numGpu: 0, manterVivo: '60m', signal: AbortSignal.timeout(30000) });
-ipcMain.handle('voz:paralela', async (_e, { texto, objetivo = '', etapa = '', resumo = '', segundos = 0 } = {}) => {
+/*
+ * A primeira frase já falada (09/12, Davi: "é uma ótima ideia"): a resposta do modelo leve chega aos pedaços e cada
+ * frase que fecha vai para a voz na hora, enquanto o resto ainda é escrito — a espera cai do tempo da resposta inteira
+ * (~1 s no gemma4:e2b) para o da primeira frase. O "[FILA]" não é dito: ele espera o fim, como antes.
+ */
+function falaAosPoucos() {
+  const { frasesParaFalar } = require('../src/fala/voz');
+  const { trechoPronto } = require('../src/fala/voz-paralela');
+  let id = null;
+  let pos = 0; // até onde o texto (já limpo) foi mandado para a voz
+  const dizer = (trecho, ultimo) => {
+    if (id === null) {
+      id = falaAtual += 1;
+      falado = [];
+      cadeia = Promise.resolve();
+      enviar('voz-paralela-falando', { id });
+    }
+    gerarFrases(id, frasesParaFalar(trecho), { ultimo });
+  };
+  return {
+    // o texto até agora: o que fechou depois do último corte (src/fala/voz-paralela.js trechoPronto)
+    parte(acumulado) {
+      const trecho = trechoPronto(acumulado, pos, id !== null);
+      if (!trecho) return;
+      pos += trecho.length;
+      dizer(trecho, false);
+    },
+    // a resposta inteira: o que faltou; null = não começou a falar (quem chamou fala do jeito de sempre)
+    fim(resposta) {
+      if (id === null) return null;
+      dizer(String(resposta).slice(pos), true);
+      return id;
+    },
+  };
+}
+ipcMain.handle('voz:paralela', async (_e, { texto, objetivo = '', etapa = '', resumo = '', segundos = 0, falar = false } = {}) => {
   if (!String(config.data.modeloDaVoz || '').trim()) return { ok: false, error: 'sem-modelo' };
   const { sistemaDaVozParalela, lerRespostaParalela, precisaDoPrincipal, FRASE_DA_FILA, fraseDaFila, perguntaDeAndamento, respostaDeAndamento } = require('../src/fala/voz-paralela');
   const nome = String(config.data.nomeDaChamada || '').replace(/^ei\s+/i, '').trim() || 'AuGPT';
@@ -1281,13 +1316,23 @@ ipcMain.handle('voz:paralela', async (_e, { texto, objetivo = '', etapa = '', re
   if (perguntaDeAndamento(texto)) return { ok: true, fila: false, resposta: respostaDeAndamento({ etapa, resumo, segundos, usuario: primeiroNome() }) };
   if (precisaDoPrincipal(texto)) return { ok: true, fila: true, resposta: fraseDaFila(primeiroNome()) || FRASE_DA_FILA };
   const andamento = [String(etapa).split('\n')[0], resumo].filter(Boolean).join(' ');
+  const mensagens = [
+    { role: 'system', content: sistemaDaVozParalela({ nome: /^(gpt|augpt|chatgpt)$/i.test(nome) ? 'AuGPT' : nome, usuario: String(config.data.nomeDoUsuario || '').trim(), objetivo, andamento, segundos: Number(segundos) || 0 }) },
+    { role: 'user', content: String(texto || '').slice(0, 600) },
+  ];
+  // quem chamou vai falar a resposta (renderer/fala.js): a voz começa pela primeira frase, ainda durante a escrita
+  const aosPoucos = falar && voz?.instalada() ? falaAosPoucos() : null;
   try {
-    const r = await vozParalela([
-      { role: 'system', content: sistemaDaVozParalela({ nome: /^(gpt|augpt|chatgpt)$/i.test(nome) ? 'AuGPT' : nome, usuario: String(config.data.nomeDoUsuario || '').trim(), objetivo, andamento, segundos: Number(segundos) || 0 }) },
-      { role: 'user', content: String(texto || '').slice(0, 600) },
-    ]);
+    if (aosPoucos) {
+      let acumulado = '';
+      const r = await ollama.chatStream({ host: config.data.host, model: String(config.data.modeloDaVoz || '').trim(), messages: mensagens, pensar: false, temperature: 0.6, numCtx: 2048, numPredict: 120, numGpu: 0, manterVivo: '60m', signal: AbortSignal.timeout(30000), onToken: (p) => aosPoucos.parte((acumulado += p)) });
+      const lida = lerRespostaParalela(r.content);
+      return { ok: true, ...lida, id: aosPoucos.fim(lida.resposta) };
+    }
+    const r = await vozParalela(mensagens);
     return { ok: true, ...lerRespostaParalela(r.content) };
   } catch (err) {
+    aosPoucos?.fim(''); // falou o começo e a escrita caiu: a fala termina ali
     return { ok: false, error: err.message };
   }
 });

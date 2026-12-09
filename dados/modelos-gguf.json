@@ -1,5 +1,5 @@
 {
-  "gerado": "2026-12-07",
+  "gerado": "2026-12-09",
   "modelos": [
     {
       "id": "qwen3.5:27b",
@@ -335,6 +335,29 @@
           "bytes": 927607488,
           "sha256": "cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e",
           "visao": true
+        }
+      ]
+    },
+    {
+      "id": "gemma4:e2b-it-qat",
+      "parametros": {
+        "temperature": 1,
+        "top_k": 64,
+        "top_p": 0.95
+      },
+      "nome": "Gemma 4 E2B",
+      "grupo": "apoio",
+      "placaGB": 0,
+      "recursos": [],
+      "resumo": "A voz do AuGPT: conversa com você enquanto o modelo principal pesquisa, só no processador (~2 GB de RAM, ~1 s por fala).",
+      "fonte": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf",
+      "bytes": 3349516256,
+      "arquivos": [
+        {
+          "arquivo": "gemma-4-E2B_q4_0-it.gguf",
+          "url": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/main/gemma-4-E2B_q4_0-it.gguf",
+          "bytes": 3349516256,
+          "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
         }
       ]
     },

@@ -5,7 +5,7 @@
  * Começa na primeira busca na web (resposta rápida não busca e não tem narração): uma frase com o plano, uma
  * frase por página que trouxe algo (no máximo uma a cada 5 s, e 5 por resposta) e "montando a resposta" quando a
  * escrita começa. Cada frase leva o que aconteceu desde a anterior ("3 buscas · 2 páginas"), que abre a
- * Atividade do agente. As frases vêm do modelo leve no processador (qwen3.5:4b, escolhido em Ajustes → Voz) —
+ * Atividade do agente. As frases vêm do modelo leve no processador (gemma4:e2b-it-qat desde 09/12, escolhido em Ajustes → Voz) —
  * com número conferido contra a página — ou do código, sem ele. A mesma frase da página serve à voz (uma chamada só).
  */
 (function () {

@@ -323,7 +323,8 @@ function modoDoPedido(m, corpo = {}) {
   if (comImagem) return m;
   const semLeitor = { ...m, mmproj: '' };
   const temRascunho = [...argumentosDoMotor(semLeitor, 0), ...argumentosDoUsuario(semLeitor)].some((a) => RASCUNHO_ARG.test(a));
-  return temRascunho ? semLeitor : m;
+  // na CPU (a voz, 09/12): pedido só de texto liga sem o leitor de imagens — ~1 GB a menos de RAM no gemma4:e2b
+  return temRascunho || m.naCpu ? semLeitor : m;
 }
 
 async function _ligar(m, host, ctx = 0) {

@@ -76,8 +76,19 @@
     if (erro) console.warn('voz:', erro);
   };
 
+  // a voz em paralelo começou a falar pela primeira frase (09/12, electron/main.js falaAosPoucos): esta fala vira a atual
+  manipuladores['voz-paralela-falando'] = ({ id } = {}) => {
+    pararAqui();
+    atual = id;
+    fimRecebido = false;
+  };
+
   function parar() {
     if (atual !== null) api.voz.parar().catch(() => {});
+    pararAqui();
+  }
+  // para o que toca aqui, sem avisar o processo principal (que já trocou de fala)
+  function pararAqui() {
     atual = null;
     seguir = false; // parou no meio: não fica ouvindo
     soltarConfirmacao();
@@ -357,10 +368,15 @@
     return { etapa: etapas[etapas.length - 1]?.innerText.trim() || '', resumo: p.querySelector('.atividade-resumo')?.textContent.trim() || '' };
   }
   async function emParalelo(texto) {
-    const r = await api.voz.paralela({ texto, objetivo: turnoDaFala.objetivo, ...andamentoNaTela(), segundos: turnoDaFala.inicio ? (Date.now() - turnoDaFala.inicio) / 1000 : 0 }).catch(() => null);
+    const vaiFalar = vozInstalada && window.i18n?.idioma !== 'en';
+    const r = await api.voz.paralela({ texto, objetivo: turnoDaFala.objetivo, ...andamentoNaTela(), segundos: turnoDaFala.inicio ? (Date.now() - turnoDaFala.inicio) / 1000 : 0, falar: vaiFalar }).catch(() => null);
     if (!r?.ok || !r.resposta) return null;
     if (r.fila) await api.fundo.adicionar(texto).catch(() => null);
-    if (vozInstalada && window.i18n?.idioma !== 'en') {
+    if (r.id) {
+      // já está falando desde a primeira frase
+      ultimas.push({ em: Date.now(), texto: String(r.resposta).slice(0, 400), parcial: false });
+      if (atual === r.id && config.conversaContinua !== false) seguir = true;
+    } else if (vaiFalar) {
       const f = await falar(r.resposta, { resumir: false });
       // depois de falar, continua ouvindo (a réplica da etapa 1) — a conversa segue enquanto ele trabalha
       if (f?.ok && atual === f.id && config.conversaContinua !== false) seguir = true;

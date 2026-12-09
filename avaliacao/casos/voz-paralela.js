@@ -86,4 +86,24 @@ module.exports = [
       ];
     },
   },
+  {
+    nome: 'voz em paralelo aos pedaços (09/12): a primeira frase (ou a primeira vírgula depois de 20 letras) vai para a voz durante a escrita; o [FILA] espera o fim',
+    tipo: 'unidade',
+    executar() {
+      const t = v.trechoPronto;
+      const main = ler('electron/main.js');
+      const fala = ler('renderer/fala.js');
+      return [
+        t('Oi. Tudo bem? Eu tô', 0, true) === 'Oi. Tudo bem? ' || t('Oi. Tudo bem? Eu tô', 0, true),
+        t('Oi. Tudo bem? Eu tô', 4, true) === 'Tudo bem? ' || 'continua de onde parou',
+        t('Poxa, eu sou uma inteligência artificial, então não', 0, false) === 'Poxa, eu sou uma inteligência artificial, ' || 'vírgula no começo',
+        t('Poxa, eu sou uma inteligência artificial, então não', 0, true) === '' || 'vírgula só antes de começar',
+        t('Oi, tudo', 0, false) === '' || 'pedaço curto espera',
+        t('[FILA] Vou ver isso. Já', 0, false) === '' && t('[FI', 0, false) === '' || 'o [FILA] espera o fim',
+        t('Calma **aí**, Davi. Respira', 0, false) === 'Calma aí, Davi. ' || 'markdown limpo',
+        main.includes('falar && voz?.instalada() ? falaAosPoucos() : null') && main.includes('onToken: (p) => aosPoucos.parte') || 'main usa o streaming',
+        fala.includes("manipuladores['voz-paralela-falando']") && fala.includes('falar: vaiFalar') || 'a tela adota a fala',
+      ];
+    },
+  },
 ];

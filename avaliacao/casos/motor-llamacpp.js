@@ -381,6 +381,9 @@ module.exports.push({
       llamacpp.modoDoPedido(manual, imagem) === manual || 'manual com imagem fica igual',
       llamacpp.semRascunho(['-c', '16384', '--jinja', '--spec-type', 'draft-mtp', '--spec-draft-n-max', '6', '--model-draft', 'x.gguf', '--fit', 'on']).join(' ') === '-c 16384 --jinja --fit on' || 'semRascunho',
       llamacpp.modoDoPedido(semVisaoNemRascunho, texto) === semVisaoNemRascunho || 'sem rascunho não troca',
+      // 09/12: a voz na CPU (gemma4:e2b-it-qat-cpu) só de texto liga sem o leitor de imagens; com imagem, com ele
+      llamacpp.modoDoPedido({ ...semVisaoNemRascunho, naCpu: true }, texto).mmproj === '' || 'na CPU, texto sem o mmproj',
+      llamacpp.modoDoPedido({ ...semVisaoNemRascunho, naCpu: true }, imagem).mmproj === 'visao.gguf' || 'na CPU, imagem com o mmproj',
     ];
     fs.rmSync(raiz, { recursive: true, force: true });
     return r;

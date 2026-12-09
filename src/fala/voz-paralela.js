@@ -7,6 +7,10 @@
  * O modelo leve inventa fatos (no teste, "tudo sob controle"), então: o andamento vem da tela e ele só conta
  * o que está ali; pedido novo de pesquisa, fato ou ação não é respondido por ele — vai para a fila de
  * segundo plano, onde o modelo principal faz.
+ * 09/12: o modelo leve recomendado passa a ser o gemma4:e2b-it-qat (avaliacao/modelos-leves): 33/39 nas regras
+ * contra 32/39 do 4b, ~2 GB de RAM contra ~4 GB, ~1,3 s por fala com o 9b escrevendo na placa ao lado; 30 min juntos
+ * sem erro. Os LFM 2.5 (8B-A1B e 1.2B) ficaram de fora: o 8B só responde raciocinando antes (5–14 s) e inventa sem
+ * isso; o 1.2B erra fatos e o app.
  */
 
 function sistemaDaVozParalela({ nome = 'Jarvis', usuario = '', objetivo = '', andamento = '', segundos = 0 } = {}) {
@@ -124,4 +128,21 @@ function narracaoPadrao({ titulo = '', site = '' } = {}, primeira = true) {
   return umaDe([`Encontrei mais um, no ${s}${t ? `: ${t}` : ''}.`, `Esse outro é do ${s}${t ? `: ${t}` : ''}.`, `Mais uma fonte boa, no ${s}.`]);
 }
 
-module.exports = { sistemaDaAbertura, aberturaPadrao, numerosFora, sistemaDaNarracao, narracaoPadrao, nomeDoSite, sistemaDaVozParalela, lerRespostaParalela, precisaDoPrincipal, FRASE_DA_FILA, fraseDaFila, perguntaDeAndamento, respostaDeAndamento };
+/**
+ * A fala aos pedaços (09/12, electron/main.js falaAosPoucos): do texto que o modelo escreveu até agora, o trecho
+ * pronto para a voz depois de `pos` — até a última frase fechada ou, antes de começar a falar, até a primeira
+ * vírgula depois de 20 letras ("Poxa, eu sou uma inteligência artificial, então…" começa na vírgula). '' = nada ainda;
+ * a resposta que começa com "[" (o "[FILA]") espera o fim.
+ */
+function trechoPronto(acumulado, pos, comecou) {
+  const t = String(acumulado || '').trimStart();
+  if (!t || /^\[(?![^\]]*\])/.test(t) || /^\[\s*fila/i.test(t)) return '';
+  // o marcador no fim guarda o espaço depois da última pontuação (lerRespostaParalela apara as pontas)
+  const resto = lerRespostaParalela(`${t}|`).resposta.replace(/\|$/, '').slice(pos);
+  let corte = -1;
+  for (const m of resto.matchAll(/[.!?;…]+\s/g)) corte = m.index + m[0].length;
+  if (corte < 0 && !comecou) corte = /^.{20,}?,\s/s.exec(resto)?.[0].length ?? -1;
+  return corte > 0 ? resto.slice(0, corte) : '';
+}
+
+module.exports = { sistemaDaAbertura, aberturaPadrao, numerosFora, sistemaDaNarracao, narracaoPadrao, nomeDoSite, sistemaDaVozParalela, lerRespostaParalela, trechoPronto, precisaDoPrincipal, FRASE_DA_FILA, fraseDaFila, perguntaDeAndamento, respostaDeAndamento };
