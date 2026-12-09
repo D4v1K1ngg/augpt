@@ -1,5 +1,31 @@
 [
   {
+    "versao": "0.51.0",
+    "data": "2026-12-09",
+    "pt": {
+      "titulo": "Boas-vindas com o Pipo, voz nova e o motor pela CUDA",
+      "itens": [
+        "**Boas-vindas em camadas:** a primeira abertura começa com o logo e o idioma no canto, pergunta seu nome e apresenta o Pipo, o assistente. Na escolha do modelo, o Pipo tira dúvidas por texto ou pela voz. Só o modelo principal é escolha sua; o resto (motor, pesquisa, leitura das páginas) baixa sozinho, cada item dizendo o tamanho e para que serve.",
+        "**Voz nova:** o AuGPT fala com o Supertonic 3, mais natural e sem sotaque estrangeiro. Há uma voz masculina e uma feminina em Ajustes → Voz. Ela começa a falar em menos de meio segundo e não perde a entonação das perguntas. Quem já tinha a voz instalada baixa a nova uma vez (~400 MB), e a antiga é removida.",
+        "**Pipo na CPU:** o modelo leve recomendado agora é o Gemma 4 E2B (~2,2 GB de RAM), e a voz em paralelo começa a falar já na primeira frase.",
+        "**Placas NVIDIA mais rápidas:** o motor próprio usa a CUDA quando encontra uma placa NVIDIA. Na RTX 5070 Ti, a leitura do material ficou 30–38% mais rápida.",
+        "**Atualização com a janela do instalador:** a próxima atualização mostra o progresso na janela do instalador, com o Pipo.",
+        "**Respostas e pesquisa:** o gpt-oss escreve em texto corrido; páginas já julgadas não voltam ao modelo; os trechos das páginas levam o título e a seção junto, para achar melhor o que importa."
+      ]
+    },
+    "en": {
+      "titulo": "Welcome with Pipo, a new voice and the engine on CUDA",
+      "itens": [
+        "**Layered welcome:** the first launch opens with the logo and the language in the corner, asks your name and introduces Pipo, the assistant. When choosing the model, Pipo answers questions by text or by voice. Only the main model is your choice; the rest (engine, search, page reading) downloads by itself, each item showing its size and what it is for.",
+        "**New voice:** AuGPT speaks with Supertonic 3, more natural and without a foreign accent. There is a male and a female voice in Settings → Voice. It starts speaking in under half a second and keeps the intonation of questions. If you already had the voice installed, the new one downloads once (~400 MB) and the old one is removed.",
+        "**Pipo on the CPU:** the recommended light model is now Gemma 4 E2B (~2.2 GB of RAM), and the parallel voice starts speaking from the first sentence.",
+        "**Faster NVIDIA cards:** the built-in engine uses CUDA when it finds an NVIDIA card. On an RTX 5070 Ti, reading the material got 30–38% faster.",
+        "**Updating with the installer window:** the next update shows its progress in the installer window, with Pipo.",
+        "**Answers and research:** gpt-oss writes in flowing text; pages already judged do not go back to the model; page passages carry their title and section, to find what matters better."
+      ]
+    }
+  },
+  {
     "versao": "0.50.0",
     "data": "2026-12-07",
     "pt": {
