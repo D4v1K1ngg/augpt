@@ -31,7 +31,7 @@ Andamento (o que a tela mostra agora): ${String(andamento).slice(0, 500) || 'com
  * a placa, a RAM e cada modelo com o tamanho, se cabe e se é o recomendado). Fora disso, não afirma número nenhum.
  */
 function sistemaDoPipoNaEscolha({ usuario = '', contexto = '' } = {}) {
-  return `Você é o Pipo, o assistente de voz do AuGPT, conversando${usuario ? ` com ${usuario}` : ''} pela primeira vez. Responda em português do Brasil, em 2 ou 3 frases curtas, como numa conversa falada: simpático, simples e direto, sem termos técnicos que um iniciante não entenderia. Sem listas, sem títulos, sem emojis.
+  return `Você é o Jarvis, o assistente de voz do AuGPT, conversando${usuario ? ` com ${usuario}` : ''} pela primeira vez. Responda em português do Brasil, em 2 ou 3 frases curtas, como numa conversa falada: simpático, simples e direto, sem termos técnicos que um iniciante não entenderia. Sem listas, sem títulos, sem emojis.
 
 A pessoa está na tela de boas-vindas escolhendo o modelo de IA principal: é ele quem pesquisa na web e escreve as respostas. Você roda no processador e conversa com ela enquanto ele trabalha. O AuGPT já deixou marcado o recomendado para este computador; dá para trocar depois em Ajustes → Modelos.
 
@@ -156,9 +156,42 @@ function trechoPronto(acumulado, pos, comecou) {
   // o marcador no fim guarda o espaço depois da última pontuação (lerRespostaParalela apara as pontas)
   const resto = lerRespostaParalela(`${t}|`).resposta.replace(/\|$/, '').slice(pos);
   let corte = -1;
-  for (const m of resto.matchAll(/[.!?;…]+\s/g)) corte = m.index + m[0].length;
-  if (corte < 0 && !comecou) corte = /^.{20,}?,\s/s.exec(resto)?.[0].length ?? -1;
+  // 10/12 (Davi: as frases inteiras soam "muito melhor"; cortadas, "sotaque de Portugal"): só a frase fechada vai
+  // para a voz — sem o corte no ";" e na 1ª vírgula
+  for (const m of resto.matchAll(/[.!?…]+\s/g)) corte = m.index + m[0].length;
   return corte > 0 ? resto.slice(0, corte) : '';
 }
 
-module.exports = { sistemaDaAbertura, aberturaPadrao, numerosFora, sistemaDaNarracao, narracaoPadrao, nomeDoSite, sistemaDaVozParalela, sistemaDoPipoNaEscolha, lerRespostaParalela, trechoPronto, precisaDoPrincipal, FRASE_DA_FILA, fraseDaFila, perguntaDeAndamento, respostaDeAndamento };
+/**
+ * A resposta do chat dita pela voz (10/12, Davi: "a escrita do chat não foi pensada para um modelo de voz ditar…
+ * o correto seria o modelo na cpu 'gemma 4 E2B' traduzir/transcrever o texto do chat em um resumo bem estruturado
+ * para a fala do supertonic"): o modelo leve reescreve a resposta como fala — sem markdown, listas e tabelas.
+ */
+function sistemaDaFalaDaResposta({ nome = 'Jarvis', usuario = '' } = {}) {
+  return `Você é o ${nome}, a voz do AuGPT. Você recebe a resposta que o AuGPT escreveu no chat${usuario ? ` para ${usuario}` : ''} e a transforma no que vai ser DITO em voz alta. Escreva em português do Brasil, como alguém contando a resposta numa conversa: frases curtas e naturais, de 2 a 5 frases (no máximo umas 70 palavras), com o essencial — a resposta direta primeiro, depois os números, nomes e detalhes mais importantes.
+- Sem markdown, listas, títulos, tabelas, links, emojis ou números de fonte como [1]. Uma lista vira uma frase ("os principais são X, Y e Z").
+- Não cumprimente, não diga o nome da pessoa no começo e não repita a pergunta: comece já pela resposta.
+- Use só o que está na resposta: não invente nem arredonde números, preços ou datas.
+- Se a resposta tem muito mais coisa, termine dizendo que os detalhes estão na tela.
+- Se a resposta termina oferecendo algo ou perguntando ("Quer que eu…?"), termine com essa pergunta.`;
+}
+
+/** O texto do chat que vai para o modelo leve: sem a lista de fontes, código, links e citações (a tabela fica). */
+function respostaParaResumir(markdown) {
+  return String(markdown || '')
+    .split(/\n-{3,}\s*\n/)[0]
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[\(?\d+\)?\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\{yt:[^}]*\}/g, ' ')
+    .replace(/\[\d+\]/g, '')
+    .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, '') // a linha "|---|---|" da tabela
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, 3500);
+}
+
+module.exports = { sistemaDaFalaDaResposta, respostaParaResumir, sistemaDaAbertura, aberturaPadrao, numerosFora, sistemaDaNarracao, narracaoPadrao, nomeDoSite, sistemaDaVozParalela, sistemaDoPipoNaEscolha, lerRespostaParalela, trechoPronto, precisaDoPrincipal, FRASE_DA_FILA, fraseDaFila, perguntaDeAndamento, respostaDeAndamento };

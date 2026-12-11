@@ -619,6 +619,14 @@ const manipuladores = {
     if (texto && $('compScadStatus')) $('compScadStatus').textContent = texto;
   },
 
+  'ver-video-progresso'({ texto }) {
+    if (texto && $('compVideoStatus')) $('compVideoStatus').textContent = texto;
+  },
+
+  'video-progresso'(dados) {
+    window.progressoDoVideo?.(dados);
+  },
+
   'cuda-progresso'({ texto }) {
     if (texto && $('compCudaStatus')) $('compCudaStatus').textContent = texto;
   },
@@ -1038,6 +1046,7 @@ api.onEvent(({ canal, dados }) => {
   window.boasVindasEvento?.(canal, dados || {});
   window.tradutorEvento?.(canal, dados || {});
   window.studioEvento?.(canal, dados || {});
+  window.editorEvento?.(canal, dados || {});
   window.estudioEvento?.(canal, dados || {}); // progresso das instalações na tela de boas-vindas
   manipuladores[canal]?.(dados || {});
 });

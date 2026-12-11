@@ -81,7 +81,7 @@ module.exports = [
       return [
         !/<input/.test(tela1) && html.includes('id="bvIdiomaBotao"') || 'abertura sem campos; idioma no canto',
         !html.includes('bvNomeAssistente') && [1, 2, 3, 4].every((n) => html.includes(`id="bvTela${n}"`)) || 'quatro camadas, sem o nome do assistente',
-        bv.includes("? 'Pipo' : ''") && main.includes("{ nomeDaChamada: 'Pipo' }") || 'quem chamava pelo "GPT" passa a chamar o Pipo',
+        bv.includes("? 'Jarvis' : ''") && main.includes("{ nomeDaChamada: 'Jarvis' }") || 'quem chamava pelo "GPT" passa a chamar o Jarvis (10/12: era o Pipo)',
         bv.includes("ativo: () => !$('boasVindas').hidden && bv.passo === 3 && Boolean(bv.cfg?.modeloDaVoz)") || 'o Pipo só na escolha do modelo, com o modelo leve',
         esc.includes('window.pipoNaBoasVindas?.ativo()') || 'a fala vai para o Pipo da boas-vindas',
         main.includes("ipcMain.handle('pipo:perguntar'") && bv.includes('contexto: contextoDaEscolha()') || 'responde com os dados da tela',

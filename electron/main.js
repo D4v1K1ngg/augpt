@@ -1342,6 +1342,33 @@ async function respostaDoLeve(mensagens, { falar = false, numPredict = 120 } = {
     return { ok: false, error: err.message };
   }
 }
+/*
+ * A resposta do chat dita pela voz (10/12, Davi: "o correto aqui seria o modelo na cpu 'gemma 4 E2B'
+ * traduzir/transcrever o texto do chat em um resumo bem estruturado para a fala do supertonic"): o modelo leve
+ * reescreve a resposta como fala, aos pedaços — cada frase que fecha já vai para a voz. Sem o modelo leve (ou se ele
+ * falhar antes da 1ª frase), ok:false e a tela fala o resumo do jeito de antes (textoParaFalar).
+ */
+ipcMain.handle('voz:falarResposta', async (_e, { texto = '' } = {}) => {
+  const modelo = String(config.data.modeloDaVoz || '').trim();
+  if (!modelo || !voz?.instalada()) return { ok: false, error: 'sem-modelo' };
+  const { sistemaDaFalaDaResposta, respostaParaResumir, lerRespostaParalela } = require('../src/fala/voz-paralela');
+  const resposta = respostaParaResumir(texto);
+  if (!resposta) return { ok: false, error: 'nada para falar' };
+  const nome = String(config.data.nomeDaChamada || '').replace(/^ei[\s,]+/i, '').replace(/[!.,]+$/, '').trim();
+  const aosPoucos = falaAosPoucos();
+  let acumulado = '';
+  const inicio = Date.now();
+  let primeiro = 0; // ms até o 1º pedaço do modelo
+  try {
+    const r = await ollama.chatStream({ host: config.data.host, model: modelo, messages: [{ role: 'system', content: sistemaDaFalaDaResposta({ nome: !nome || /^(gpt|augpt|chatgpt)$/i.test(nome) ? 'Jarvis' : nome, usuario: primeiroNome() }) }, { role: 'user', content: `Resposta escrita no chat:\n\n${resposta}` }], pensar: false, temperature: 0.3, numCtx: 4096, numPredict: 220, numGpu: 0, manterVivo: '60m', signal: AbortSignal.timeout(45000), onToken: (p) => (primeiro ||= Date.now() - inicio, aosPoucos.parte((acumulado += p))) });
+    const dito = lerRespostaParalela(r.content).resposta;
+    const id = aosPoucos.fim(dito);
+    return id === null ? { ok: false, error: 'vazio' } : { ok: true, id, texto: dito, primeiroMs: primeiro, ms: Date.now() - inicio };
+  } catch (err) {
+    const id = aosPoucos.fim(''); // falou o começo e a escrita caiu: a fala termina ali
+    return id === null ? { ok: false, error: err.message } : { ok: true, id };
+  }
+});
 // o Pipo na boas-vindas (09/12, Davi: "o PIPO já deveria começar a funcionar na tela de seleção dos modelos principais…
 // já poderia começar a tirar as dúvidas nessa tela"): responde sobre a escolha com os dados que a tela mostra
 ipcMain.handle('pipo:perguntar', async (_e, { pergunta = '', contexto = '', historico = [], falar = false } = {}) => {
@@ -2553,11 +2580,11 @@ ipcMain.handle('instalador:concluir', async (_e, { pipo = false } = {}) => {
     instaladorConcluido: true,
     embedModel: 'nomic-embed-text',
     // o Pipo: o modelo leve conversa pela voz enquanto o principal pesquisa — só com a voz e a escuta instaladas
-    ...(pipo ? { modeloDaVoz: 'gemma4:e2b-it-qat', ouvirChamada: Boolean(voz?.instalada() && ditado?.instalado()), ...(/^(gpt)?$/i.test(config.data.nomeDaChamada || '') ? { nomeDaChamada: 'Pipo' } : {}) } : {}),
+    ...(pipo ? { modeloDaVoz: 'gemma4:e2b-it-qat', ouvirChamada: Boolean(voz?.instalada() && ditado?.instalado()), ...(/^(gpt)?$/i.test(config.data.nomeDaChamada || '') ? { nomeDaChamada: 'Jarvis' } : {}) } : {}),
     ...(searxngRuntime.estaInstalado() ? { usarSearxngEmbutido: true } : {}),
   });
   if (config.data.usarSearxngEmbutido && searxngRuntime.estaInstalado() && !searxngRuntime.rodando) searxngRuntime.iniciar().catch(() => {});
-  aplicarNomeDaChamada(); // a escuta passa a atender pelo "Pipo"
+  aplicarNomeDaChamada(); // a escuta passa a atender pelo "Jarvis"
   if (agent) Object.assign(agent.config, configParaAgente());
   if (!win || win.isDestroyed()) criarJanela();
   janelaInstalador?.close();
@@ -2704,7 +2731,7 @@ ipcMain.handle('componentes:estado', async () => {
   const computador = await verificadorDeHardware.verificarComputador();
   const [o, y, t, g, f] = await Promise.all([instaladorOllama.versoesDoOllama(config.data.host), ytdlp().estado(), tesseract().estado(), gerador().estado(computador), ffmpeg().estado()]);
   const modeloDasPaginas = await require('../src/agent/embed-paginas').modeloDasPaginas(config.data);
-  return { ollama: o, ytdlp: y, tesseract: t, imagem: g, ffmpeg: f, busca: searxngRuntime.estado(), reranker: { ...reranker().estado(), ligado: config.data.reranker === true, quantos: config.data.rerankerQuantos, modeloDasPaginas }, openscad: openscad().estado(), cuda: estadoDoCuda((await verificadorDeHardware.detectarGpus().catch(() => [])).some((g) => g.fonte === 'nvidia-smi')) };
+  return { ollama: o, ytdlp: y, tesseract: t, imagem: g, ffmpeg: f, busca: searxngRuntime.estado(), reranker: { ...reranker().estado(), ligado: config.data.reranker === true, quantos: config.data.rerankerQuantos, modeloDasPaginas }, openscad: openscad().estado(), verVideo: verVideo().estado(), cuda: estadoDoCuda((await verificadorDeHardware.detectarGpus().catch(() => [])).some((g) => g.fonte === 'nvidia-smi')) };
 });
 
 // ffmpeg (30/10): instala/atualiza conferindo o SHA-256; a versão de antes fica guardada — igual ao yt-dlp
@@ -2912,6 +2939,272 @@ ipcMain.handle('componentes:removerOpenscad', () => {
   } catch (err) {
     return { ok: false, error: err.message };
   }
+});
+/*
+ * Ver vídeo (11/12, Davi: "se alguém mandar algum vídeo e o modelo (Qwen3-VL) não estiver instalado devemos dar um
+ * aviso… o modelo principal deverá ser descarregado para dar lugar ao Qwen3-VL e após o uso o modelo principal volta a
+ * assumir"). O Qwen3-VL 8B (9,9 GB) fica na pasta dos modelos; a tela pede a análise ao anexar o vídeo.
+ */
+let verVideoInst = null;
+function verVideo() {
+  const { VerVideo } = require('../src/video/ver-video');
+  const dir = path.join(pastaDosModelos(), 'qwen3-vl-8b');
+  if (!verVideoInst || verVideoInst.dir !== dir) verVideoInst = new VerVideo(dir);
+  return verVideoInst;
+}
+/** O whisper do ditado (o da placa, se houver) e o modelo instalado. */
+function whisperDoApp() {
+  const { Ditado, MODELOS } = require('../src/ditado');
+  const d = (ditado ||= new Ditado(path.join(app.getPath('userData'), 'componentes')));
+  const modelo = d.modeloInstalado();
+  return { exe: d.exe(), gpu: d.exeGpu(), modelo: modelo ? path.join(d.dir, 'modelos', MODELOS[modelo].arquivo) : null };
+}
+/** A placa inteira para o Qwen3-VL: os modelos do chat saem (os da CPU ficam) e voltam no pedido seguinte. */
+async function liberarPlacaParaOVideo() {
+  const llamacpp = require('../src/llm/llamacpp');
+  for (const m of llamacpp.ligados().filter((x) => x.size_vram > 0)) llamacpp.parar(m.name);
+  if (config.data.host) for (const m of await ollama.psModels(config.data.host).catch(() => [])) if (m.sizeVram > 0) await ollama.unloadModel(config.data.host, m.name).catch(() => {});
+}
+const videosAnexados = new Map(); // id → caminho do vídeo (a tela só conhece o id)
+let videoAbort = null;
+ipcMain.handle('componentes:instalarVerVideo', async () => {
+  try {
+    return { ok: true, estado: await verVideo().instalar({ emitir: (p) => enviar('ver-video-progresso', p) }) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+ipcMain.handle('componentes:removerVerVideo', () => {
+  try {
+    return { ok: true, estado: verVideo().remover() };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+ipcMain.handle('video:analisar', async (e, { id } = {}) => {
+  if (!naJanela(e)) return { ok: false, error: 'só pela janela do AuGPT' };
+  const video = videosAnexados.get(id);
+  if (!video) return { ok: false, error: 'o vídeo não está mais anexado' };
+  const vv = verVideo();
+  if (!vv.instalado()) return { ok: false, naoInstalado: true };
+  const controle = (videoAbort = new AbortController());
+  const inicio = Date.now();
+  try {
+    const r = await vv.analisar(video, {
+      ffmpeg: ffmpeg().caminho,
+      whisper: whisperDoApp(),
+      llamaServer: llamaServerDoMotor(),
+      idioma: config.data.idiomaEfetivo === 'en' ? 'en' : 'pt',
+      signal: controle.signal,
+      emitir: (p) => enviar('video-progresso', { id, ...p }),
+      liberar: liberarPlacaParaOVideo,
+    });
+    const { textoParaOModelo } = require('../src/video/ver-video');
+    return { ok: true, texto: textoParaOModelo(path.basename(video), r), segundos: r.segundos, quadros: r.quadros, falas: r.falas.length, ms: Date.now() - inicio };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  } finally {
+    if (videoAbort === controle) videoAbort = null;
+    aquecidoEm = 0; // o modelo principal volta já (a tela chama agent:aquecer)
+  }
+});
+/*
+ * Editor IA, fase 1 (11/12, Davi: "uma aba exclusiva de edição ou criação de conteúdo IA… o modelo principal pensar:
+ * como eu deveria montar esse vídeo? Qual o tema dele?"): o projeto (vários vídeos e músicas), a análise de cada
+ * arquivo e a proposta do modelo principal. src/video/editor-ia.js.
+ */
+let projetoDoEditor = null;
+const editor = () => (projetoDoEditor ||= new (require('../src/video/editor-ia').ProjetoDoEditor)(path.join(app.getPath('userData'), 'editor-ia', 'projeto.json')));
+const comRotulos = (dados) => ({ ...dados, arquivos: dados.arquivos.map((a) => ({ id: a.id, nome: a.nome, tipo: a.tipo, caminho: a.caminho, erro: a.erro, analisado: Boolean(a.analise), dublagem: a.analise?.dublagem?.idioma || null, duracao: a.analise?.medidas?.duracao || 0, rotulo: require('../src/video/editor-ia').rotuloDaAnalise(a) })) });
+let editorAbort = null;
+ipcMain.handle('editor:estado', () => estadoDoEditor());
+ipcMain.handle('editor:adicionar', async (e) => {
+  if (!naJanela(e)) return { ok: false, error: 'só pela janela do AuGPT' };
+  const r = await dialog.showOpenDialog(win, { title: 'Adicionar vídeos e músicas ao projeto', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Vídeos e áudios', extensions: ['mp4', 'mkv', 'webm', 'mov', 'avi', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wma'] }] });
+  if (!r.canceled) editor().adicionar(r.filePaths);
+  return { ok: true, cancelado: r.canceled, projeto: estadoDoEditor() };
+});
+ipcMain.handle('editor:remover', (_e, { id } = {}) => (editorAbort ? { ok: false, error: 'espere a análise terminar' } : (editor().remover(id), montarPrevia(), { ok: true, projeto: estadoDoEditor() })));
+ipcMain.handle('editor:limpar', () => (editorAbort ? { ok: false, error: 'espere a análise terminar' } : (previaAbort?.abort(), editor().limpar(), { ok: true, projeto: estadoDoEditor() })));
+ipcMain.handle('editor:analisar', async (e) => {
+  if (!naJanela(e)) return { ok: false, error: 'só pela janela do AuGPT' };
+  if (editorAbort) return { ok: false, error: 'a análise já está rodando' };
+  const controle = (editorAbort = new AbortController());
+  try {
+    const vv = verVideo();
+    await editor().analisar({ ffmpeg: ffmpeg().caminho, whisper: whisperDoApp(), verVideo: vv.instalado() ? vv : null, llamaServer: llamaServerDoMotor(), liberar: liberarPlacaParaOVideo, signal: controle.signal, emitir: (p) => enviar('editor-progresso', p) });
+    return { ok: true, interrompido: controle.signal.aborted, projeto: estadoDoEditor() };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  } finally {
+    editorAbort = null;
+    aquecidoEm = 0; // o modelo principal volta (a tela chama agent:aquecer)
+  }
+});
+/*
+ * Editor IA, fase 4 (11/12): dublar um vídeo do projeto com a dublagem do Studio (whisper → tradução pelo modelo
+ * principal → OmniVoice, a voz original tirada pelo Demucs quando ele está instalado). O dublado entra no projeto
+ * herdando a análise do original (sem rodar o Qwen3-VL de novo), com as falas da tradução.
+ */
+ipcMain.handle('editor:dublar', async (e, { id, para, voz } = {}) => {
+  if (!naJanela(e)) return { ok: false, error: 'só pela janela do AuGPT' };
+  if (editorAbort || legendaAbort) return { ok: false, error: 'espere a tarefa atual terminar' };
+  const a = editor().dados.arquivos.find((x) => x.id === id && x.tipo === 'video');
+  if (!a) return { ok: false, error: 'escolha um vídeo do projeto' };
+  const est = estudioDeVoz().estado();
+  if (!Object.values(est.motores).some((m) => m.instalado)) return { ok: false, error: 'a dublagem usa o motor de voz: instale no Estúdio de voz' };
+  const controle = (editorAbort = new AbortController());
+  legendaAbort = controle; // a mesma trava da dublagem do Studio
+  try {
+    const deps = { ...depsDoStudio(controle), emitir: (p) => p?.texto && enviar('editor-progresso', { id, texto: p.texto }) };
+    const r = await require('../src/dublagem').dublar({ entrada: a.caminho, para: String(para || 'en'), voz: voz && typeof voz === 'object' ? voz : {}, fundo: est.separador ? 'separado' : 0.15 }, deps);
+    const { lerSrt } = require('../src/video/ver-video');
+    const medidas = await require('../src/video/editor-ia').medir(ffmpeg().caminho, r.saida, { signal: controle.signal }).catch(() => null);
+    editor().adicionarDublagem(a.id, r.saida, { falas: r.srt && fs.existsSync(r.srt) ? lerSrt(fs.readFileSync(r.srt, 'utf8')) : [], medidas, idioma: para });
+    enviar('editor-progresso', { id, fim: true });
+    return { ok: true, falas: r.falas, segundos: r.segundos, nota: r.nota, saida: r.saida, projeto: estadoDoEditor() };
+  } catch (err) {
+    enviar('editor-progresso', { id, fim: true });
+    return { ok: false, interrompido: controle.signal.aborted, error: err.message };
+  } finally {
+    editorAbort = null;
+    legendaAbort = null;
+  }
+});
+/*
+ * Editor IA, fase 2 (11/12): o plano em dados (src/video/editor-plano.js). Cada mensagem do chat do editor pede ao
+ * modelo principal o plano inteiro no esquema; o código confere e encaixa os cortes nas falas; a tela mostra na linha
+ * do tempo, deixa mexer à mão (editor:salvarPlano) e exporta (NVENC).
+ */
+const tokenDoEditor = (caminho) => tokenDoStudio(caminho);
+function estadoDoEditor() {
+  const d = editor().dados;
+  return { ...comRotulos(d), verVideo: verVideo().instalado(), ocupado: Boolean(editorAbort), plano: d.plano || null, conversa: d.conversa || [], exportado: d.exportado && fs.existsSync(d.exportado) ? { caminho: d.exportado, token: tokenDoEditor(d.exportado) } : null, previa: d.previa && fs.existsSync(d.previa) ? { caminho: d.previa, token: tokenDoEditor(d.previa) } : null };
+}
+ipcMain.handle('editor:planejar', async (e, { pedido = '' } = {}) => {
+  if (!naJanela(e)) return { ok: false, error: 'só pela janela do AuGPT' };
+  if (editorAbort) return { ok: false, error: 'espere a tarefa atual terminar' };
+  const p = editor();
+  if (!p.dados.arquivos.some((a) => a.analise)) return { ok: false, error: 'analise os arquivos antes' };
+  const controle = (editorAbort = new AbortController());
+  const inicio = Date.now();
+  const P = require('../src/video/editor-plano');
+  const texto = String(pedido).trim().slice(0, 2000);
+  try {
+    const base = { arquivos: p.dados.arquivos, plano: p.dados.plano, conversa: p.dados.conversa || [], pedido: texto, idioma: config.data.idiomaEfetivo === 'en' ? 'en' : 'pt' };
+    const pedirPlano = async (correcao = '') => {
+      const r = await ollama.chat({ host: config.data.host, model: config.data.model, messages: P.mensagensDoPlano({ ...base, correcao }), esquema: P.ESQUEMA, pensar: false, temperature: 0.5, numCtx: 16384, numPredict: 4000, manterVivo: config.data.manterModeloVivo, signal: controle.signal });
+      const c = String(r.content);
+      try {
+        return JSON.parse(c);
+      } catch {
+        return JSON.parse(c.slice(c.indexOf('{'), c.lastIndexOf('}') + 1));
+      }
+    };
+    let bruto = await pedirPlano();
+    let plano = P.conferirPlano(bruto, p.dados.arquivos);
+    // a duração pedida (11/12): passou dela, o modelo refaz uma vez, com a conta; passou de novo, o aviso fica
+    const alvo = P.duracaoPedida(texto);
+    if (alvo && plano.duracao > alvo * 1.1) {
+      const { mmss } = require('../src/video/ver-video');
+      bruto = await pedirPlano(`ATENÇÃO: o plano que você devolveu tem ${mmss(plano.duracao)} de vídeo, mas o pedido é de até ${mmss(alvo)}. A duração é a soma dos trechos de "video". Tire ou encurte trechos de vídeo até a soma caber em ${mmss(alvo)}, e ajuste as trilhas de áudio a essa duração.`);
+      plano = P.conferirPlano(bruto, p.dados.arquivos);
+      if (plano.duracao > alvo * 1.1) plano.avisos.push(`o pedido era de até ${mmss(alvo)}, mas o plano ficou com ${mmss(plano.duracao)} — tire trechos na linha do tempo ou peça de novo`);
+    }
+    const conversa = [...(p.dados.conversa || []), { papel: 'usuario', texto: texto || 'A IA cria: decida tudo sozinha.' }, { papel: 'editor', texto: String(bruto.resposta || '').trim(), avisos: plano.avisos }].slice(-40);
+    Object.assign(p.dados, { plano, conversa });
+    p.salvar();
+    montarPrevia(); // o plano novo já aparece no player
+    return { ok: true, ms: Date.now() - inicio, projeto: estadoDoEditor() };
+  } catch (err) {
+    return { ok: false, interrompido: controle.signal.aborted, error: controle.signal.aborted ? 'parado' : /JSON|Unexpected/.test(err.message) ? 'o modelo não devolveu um plano válido — tente de novo' : err.message };
+  } finally {
+    editorAbort = null;
+  }
+});
+// a edição à mão (tempo, dB, tirar um trecho): passa pela mesma conferência
+/*
+ * A prévia (12/12, Davi: "cada mudança que eu aplicasse junto da IA já pudesse ser visível no player de preview"): a
+ * cada plano novo ou ajuste, monta o vídeo em 360p, no preset mais rápido, por trás; uma mudança no meio cancela a
+ * anterior. A tela toca a prévia na linha do tempo; "Aprovar e exportar" continua fazendo o arquivo final.
+ */
+let previaAbort = null;
+function montarPrevia() {
+  previaAbort?.abort();
+  const d = editor().dados;
+  if (!d.plano?.video?.length) return;
+  const controle = (previaAbort = new AbortController());
+  const pasta = path.join(app.getPath('userData'), 'editor-ia', 'previas');
+  fs.mkdirSync(pasta, { recursive: true });
+  const saida = path.join(pasta, `previa-${Date.now()}.mp4`);
+  enviar('editor-progresso', { previa: { texto: 'Montando a prévia…' } });
+  require('../src/video/editor-plano').exportar(d.plano, d.arquivos, { ffmpeg: ffmpeg().caminho, pasta, saida, previa: true, signal: controle.signal, emitir: (p) => enviar('editor-progresso', { previa: { texto: String(p.texto || '').replace('Exportando', 'Montando a prévia') } }) })
+    .then(() => {
+      if (controle.signal.aborted) return;
+      d.previa = saida;
+      editor().salvar();
+      // as prévias antigas saem (a que o player ainda segura fica para a próxima vez)
+      for (const n of fs.readdirSync(pasta)) if (path.join(pasta, n) !== saida) fs.rm(path.join(pasta, n), { force: true }, () => {});
+      enviar('editor-progresso', { previa: { pronta: true, token: tokenDoEditor(saida), caminho: saida } });
+    })
+    .catch((err) => !controle.signal.aborted && enviar('editor-progresso', { previa: { texto: `A prévia falhou: ${err.message}` } }))
+    .finally(() => previaAbort === controle && (previaAbort = null));
+}
+ipcMain.handle('editor:montarPrevia', () => (montarPrevia(), { ok: true }));
+// a forma de onda de um arquivo do projeto (fase 5), guardada enquanto o app está aberto
+const ondasDoEditor = new Map();
+ipcMain.handle('editor:onda', async (_e, { id } = {}) => {
+  const a = editor().dados.arquivos.find((x) => x.id === id);
+  if (!a || !fs.existsSync(a.caminho)) return null;
+  const chave = `${a.caminho}:${fs.statSync(a.caminho).mtimeMs}`;
+  if (!ondasDoEditor.has(chave)) ondasDoEditor.set(chave, require('../src/video/editor-ia').ondaDoArquivo(ffmpeg().caminho, a.caminho).catch(() => null));
+  return { porSegundo: 20, picos: await ondasDoEditor.get(chave) };
+});
+ipcMain.handle('editor:salvarPlano', (_e, { plano } = {}) => {
+  if (editorAbort) return { ok: false, error: 'espere a tarefa atual terminar' };
+  const p = editor();
+  const P = require('../src/video/editor-plano');
+  // fase 5: o ajuste à mão vale como está — sem puxar as bordas para as falas
+  const conferido = P.conferirPlano(P.planoParaOModelo(plano, p.dados.arquivos, { comEnquadrar: true }), p.dados.arquivos, { manual: true });
+  p.dados.plano = conferido;
+  p.salvar();
+  montarPrevia();
+  return { ok: true, avisos: conferido.avisos, projeto: estadoDoEditor() };
+});
+ipcMain.handle('editor:exportar', async (e) => {
+  if (!naJanela(e)) return { ok: false, error: 'só pela janela do AuGPT' };
+  if (editorAbort) return { ok: false, error: 'espere a tarefa atual terminar' };
+  const p = editor();
+  const controle = (editorAbort = new AbortController());
+  const inicio = Date.now();
+  try {
+    const saida = await require('../src/video/editor-plano').exportar(p.dados.plano, p.dados.arquivos, { ffmpeg: ffmpeg().caminho, pasta: path.join(app.getPath('videos'), 'AuGPT Editor IA'), signal: controle.signal, emitir: (x) => enviar('editor-progresso', { exportando: true, ...x }) });
+    p.dados.exportado = saida;
+    p.salvar();
+    return { ok: true, ms: Date.now() - inicio, projeto: estadoDoEditor() };
+  } catch (err) {
+    return { ok: false, interrompido: controle.signal.aborted, error: controle.signal.aborted ? 'parado' : err.message };
+  } finally {
+    editorAbort = null;
+  }
+});
+// a prévia de um arquivo do projeto (só os do projeto)
+ipcMain.handle('editor:previa', (_e, { id } = {}) => {
+  const a = editor().dados.arquivos.find((x) => x.id === id);
+  return a && fs.existsSync(a.caminho) ? { ok: true, token: tokenDoEditor(a.caminho) } : { ok: false };
+});
+ipcMain.handle('editor:mostrar', () => {
+  const d = editor().dados.exportado;
+  if (d && fs.existsSync(d)) shell.showItemInFolder(d);
+  return { ok: true };
+});
+ipcMain.handle('editor:cancelar', () => {
+  editorAbort?.abort();
+  return { ok: true };
+});
+ipcMain.handle('video:cancelar', () => {
+  videoAbort?.abort();
+  return { ok: true };
 });
 ipcMain.handle('componentes:removerReranker', () => {
   try {
@@ -3572,7 +3865,13 @@ function anexarCaminhos(caminhos, modo) {
       const audio = EXTENSOES_AUDIO.has(ext) && stat.size <= 40_000_000;
       // imagem (5/11): a miniatura vai junto, para o cartão do anexo mostrar a foto
       const miniatura = EXTENSOES_IMAGEM_ANEXO.has(ext) && stat.size <= 40_000_000 ? miniaturaDe(origem) : null;
-      arquivos.push({ nome, relativo, tamanho: stat.size, ehTexto, texto, truncado: Boolean(texto) && stat.size > 120_000, ...(miniatura ? { miniatura } : {}), ...(audio ? { audio: true, bytes: fs.readFileSync(origem) } : {}) });
+      // vídeo (11/12): a tela pede a análise pelo id (o Qwen3-VL vê os quadros, o Whisper ouve as falas)
+      let videoId = null;
+      if (require('../src/video/ver-video').EXTENSOES_VIDEO.has(ext) && !audio) {
+        videoId = `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+        videosAnexados.set(videoId, origem);
+      }
+      arquivos.push({ nome, relativo, tamanho: stat.size, ehTexto, texto, truncado: Boolean(texto) && stat.size > 120_000, ...(miniatura ? { miniatura } : {}), ...(audio ? { audio: true, bytes: fs.readFileSync(origem) } : {}), ...(videoId ? { video: true, videoId } : {}) });
     } catch (err) {
       arquivos.push({ nome: path.basename(origem), erro: err.message });
     }
@@ -3730,7 +4029,12 @@ app.whenReady().then(() => {
     if (!VOZES[config.data.vozNome]) config.save({ vozNome: config.data.vozNome === 'pf_dora' ? 'F1' : VOZ_PADRAO });
   }
   carregarRegistroDaEscuta();
-  aplicarNomeDaChamada();
+  // 10/12 (Davi: "'Ei pipo' não dá certo… 'jarvis ou Ei jarvis' funciona perfeitamente… mudar o nome de pipo para
+  // 'Jarvis'"): o Whisper ouvia "Pipo" como "PEOPLE"/"pessoas" — quem estava com ele passa a chamar o Jarvis, e o
+  // treino da voz do nome antigo sai (era o som de outra palavra)
+  const nomeAntigo = /\b(pipo|people|pessoas)\b/i.test(String(config.data.nomeDaChamada || ''));
+  if (nomeAntigo) config.save({ nomeDaChamada: 'Jarvis' });
+  aplicarNomeDaChamada({ zerar: nomeAntigo });
   // 25/10: sai do treino o que não soa como "GPT" ("somdebarulho" — o teclado — chamava o AuGPT)
   const variantesLimpas = require('../src/ditado').variantesValidas(config.data.escutaVariantes);
   if (variantesLimpas.length !== (config.data.escutaVariantes || []).length) config.save({ escutaVariantes: variantesLimpas });

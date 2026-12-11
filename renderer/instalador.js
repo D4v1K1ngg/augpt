@@ -37,9 +37,9 @@ function itens() {
   if ($('oPipo').checked) {
     lista.push(
       { chave: PIPO, titulo: 'Gemma 4 E2B', pipo: true, mb: p.modeloMB, feito: temModelo(PIPO), baixar: () => api.ollama.pull(PIPO) },
-      ...(p.voz ? [{ chave: 'voz', titulo: t('a voz do Pipo'), pipo: true, mb: p.voz.tamanhoMB || 410, feito: p.voz.instalada === true, baixar: () => api.voz.instalar() }] : []),
+      ...(p.voz ? [{ chave: 'voz', titulo: t('a voz do Jarvis'), pipo: true, mb: p.voz.tamanhoMB || 410, feito: p.voz.instalada === true, baixar: () => api.voz.instalar() }] : []),
       ...(p.ditado ? [
-        { chave: 'ditado', titulo: t('o ouvido do Pipo (Whisper)'), pipo: true, mb: mbDe(p.ditado.tamanho), feito: p.ditado.instalado === true, baixar: () => api.ditado.instalar() },
+        { chave: 'ditado', titulo: t('o ouvido do Jarvis (Whisper)'), pipo: true, mb: mbDe(p.ditado.tamanho), feito: p.ditado.instalado === true, baixar: () => api.ditado.instalar() },
         { chave: 'escuta', titulo: t('a escuta da chamada'), pipo: true, mb: mbDe(p.ditado.tamanhoDaEscuta), feito: p.ditado.escutaModelos?.small === true, baixar: () => api.ditado.instalarEscuta('small') },
       ] : [])
     );
@@ -150,7 +150,7 @@ async function instalar() {
     if (!x) break;
     est.atual = x.chave;
     est.fracao = 0;
-    $('iSub').textContent = x.pipo ? t('Acordando o Pipo: {o}', { o: x.titulo }) : t('Baixando {o}', { o: x.titulo });
+    $('iSub').textContent = x.pipo ? t('Acordando o Jarvis: {o}', { o: x.titulo }) : t('Baixando {o}', { o: x.titulo });
     registrar(t('baixando {o}', { o: x.titulo }));
     progresso();
     const r = await x.baixar().catch((err) => ({ ok: false, error: err.message }));
@@ -194,7 +194,7 @@ function terminar() {
   const pipo = $('oPipo').checked && itens().filter((x) => x.pipo).every((x) => x.feito);
   if ($('oPipo').checked && !pipo) $('pipo2').classList.remove('happy');
   $('fimSub').textContent = pipo
-    ? t('O Pipo já está acordado. Falta só escolher o modelo principal, o que faz as pesquisas: é a primeira coisa que o app mostra.')
+    ? t('O Jarvis já está acordado. Falta só escolher o modelo principal, o que faz as pesquisas: é a primeira coisa que o app mostra.')
     : t('Falta só escolher o modelo principal, o que faz as pesquisas: é a primeira coisa que o app mostra.');
   const falhas = itens().filter((x) => est.falhas[x.chave]);
   $('falhas').replaceChildren(

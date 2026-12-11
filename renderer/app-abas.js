@@ -11,7 +11,7 @@ async function enviarPedido() {
     await api.agent.stop();
     return;
   }
-  const pedido = el.aEntrada.value.trim() || (anexos.agente.some((a) => a.audio && !a.erro) ? tr('O que diz este áudio?') : '');
+  const pedido = el.aEntrada.value.trim() || (anexos.agente.some((a) => a.video && !a.erro) ? tr('Descreva este vídeo.') : anexos.agente.some((a) => a.audio && !a.erro) ? tr('O que diz este áudio?') : '');
   if (!pedido) return;
   // "em segundo plano: …" (27/10): vai para a fila e a caixa fica livre
   const deFundo = await api.fundo.detectar(pedido).catch(() => null);
@@ -96,8 +96,10 @@ const ROTULOS_ABAS = {
   agenda: 'Agenda',
   skills: 'Skills',
   utilitarios: 'Utilitários',
-  estudio: 'Estúdio de voz',
-  studio: 'Studio',
+  studioia: 'Studio IA',
+  estudio: 'Studio IA · Estúdio de voz',
+  studio: 'Studio IA · Vídeo',
+  editor: 'Studio IA · Editor IA',
   tradutor: 'Tradutor',
   execucoes: 'Execuções',
   config: 'Ajustes',
@@ -113,8 +115,11 @@ const ABAS = {
   agenda: { view: 'viewAgenda', aba: 'navAgenda' },
   skills: { view: 'viewSkills', aba: 'navSkills' },
   utilitarios: { view: 'viewUtilitarios', aba: 'navUtilitarios' },
-  estudio: { view: 'viewEstudio', aba: 'navEstudio' },
+  // Studio IA (11/12): a biblioteca e os dois recursos ficam sob o mesmo item da lateral
+  studioia: { view: 'viewStudioIA', aba: 'navStudio' },
+  estudio: { view: 'viewEstudio', aba: 'navStudio' },
   studio: { view: 'viewStudio', aba: 'navStudio' },
+  editor: { view: 'viewEditorIA', aba: 'navStudio' },
   tradutor: { view: 'viewTradutor', aba: 'navTradutor' },
   execucoes: { view: 'viewExecucoes', aba: 'navExecucoes' },
   config: { view: 'viewConfig', aba: 'navConfig' },
@@ -122,11 +127,12 @@ const ABAS = {
 
 function trocarAba(qual) {
   abaAtual = qual;
+  const itemDaVez = ABAS[qual]?.aba;
   for (const [nome, ref] of Object.entries(ABAS)) {
     $(ref.view).hidden = nome !== qual;
     if (ref.aba) {
-      $(ref.aba).classList.toggle('ativo', nome === qual);
-      $(ref.aba).setAttribute('aria-selected', String(nome === qual));
+      $(ref.aba).classList.toggle('ativo', ref.aba === itemDaVez);
+      $(ref.aba).setAttribute('aria-selected', String(ref.aba === itemDaVez));
     }
   }
   $('secaoAtual').textContent = ROTULOS_ABAS[qual] || '';
@@ -164,6 +170,8 @@ function trocarAba(qual) {
     window.carregarEstudio?.();
   } else if (qual === 'studio') {
     window.carregarStudio?.();
+  } else if (qual === 'editor') {
+    window.carregarEditor?.();
   } else if (qual === 'tradutor') {
     window.carregarTradutor?.();
   } else if (qual === 'agenda') {
@@ -185,8 +193,9 @@ function trocarAba(qual) {
 }
 
 $('navAgente').addEventListener('click', () => trocarAba('agente'));
-$('navEstudio').addEventListener('click', () => trocarAba('estudio'));
-$('navStudio').addEventListener('click', () => trocarAba('studio'));
+$('navStudio').addEventListener('click', () => trocarAba('studioia'));
+// a biblioteca do Studio IA e o "← Studio IA" de cada recurso
+for (const b of document.querySelectorAll('[data-abrir]')) b.addEventListener('click', () => trocarAba(b.dataset.abrir));
 $('navTradutor').addEventListener('click', () => trocarAba('tradutor'));
 $('navConversa').addEventListener('click', () => trocarAba('conversa'));
 $('navAgenda').addEventListener('click', () => trocarAba('agenda'));
@@ -393,7 +402,7 @@ async function enviarMensagem() {
     await api.chat.stop();
     return;
   }
-  const texto = el.cEntrada.value.trim() || (anexos.chat.some((a) => a.audio && !a.erro) ? tr('Resuma este áudio.') : '');
+  const texto = el.cEntrada.value.trim() || (anexos.chat.some((a) => a.video && !a.erro) ? tr('Descreva este vídeo.') : anexos.chat.some((a) => a.audio && !a.erro) ? tr('Resuma este áudio.') : '');
   if (!texto) return;
   if (!config.model) {
     bolha('assistant', 'Ainda não há um modelo de IA pronto. Abra a aba Agente: a tela inicial mostra o que falta e baixa o modelo pra você.', 'erro');

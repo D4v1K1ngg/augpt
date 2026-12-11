@@ -50,7 +50,7 @@ module.exports = [
         frasesParaFalar('Primeira frase. Segunda frase! Terceira?').length === 3 || 'frases',
         // 27/10: o ponto de número e de arquivo não corta a frase
         JSON.stringify(frasesParaFalar('Custa R$ 6.999,90 hoje. Salvei em teclado.txt agora!')) === JSON.stringify(['Custa R$ 6.999,90 hoje.', 'Salvei em teclado.txt agora!']) || JSON.stringify(frasesParaFalar('Custa R$ 6.999,90 hoje. Salvei em teclado.txt agora!')),
-        frasesParaFalar('palavra '.repeat(80)).every((f) => f.length <= 220) || 'frase longa é cortada',
+        frasesParaFalar('palavra '.repeat(80)).every((f) => f.length <= 300) && frasesParaFalar('Vou ao porto; porém chove. Fim.').length === 2 || 'frase longa é cortada (até 300 letras); o ";" não corta',
       ];
     },
   },
@@ -104,7 +104,7 @@ module.exports = [
         /manipuladores\['resposta-reinicia'\][\s\S]{0,200}parar\(\);/.test(fala) || 'reescrita cala',
         /fins\.length >= 1 && corrido\.length >= 80/.test(fala) && /\.split\(\/```\|\\n\\s\*\\\|\|\\n-\{3,\}\/\)\[0\]/.test(fala) || 'só texto corrido, 1ª frase',
         /falar\(corrido\.slice\(0, fins\[fins\.length - 1\]\.index \+ 1\), \{ parcial: true \}\)/.test(fala) || 'parcial',
-        /if \(atual !== null\) \{\s*seguir = porVoz;\s*api\.voz\.falar\(d\.resumo, \{ continuar: true \}\)/.test(fala) || 'continua sem repetir; parada não recomeça',
+        /const comeco = await turnoDaFala\.comeco;[\s\S]{0,120}if \(atual !== null && atual === comeco\?\.id\) \{\s*seguir = porVoz;\s*api\.voz\.falar\(d\.resumo, \{ continuar: true \}\)/.test(fala) || 'continua sem repetir; parada não recomeça',
         /window\.falaPorVoz\.pedidoPorVoz = true/.test(escuta) || 'pedido pela voz marca',
         /g\.calouAFala = Boolean\(window\.falaPorVoz\?\.falando\(\)\);\s*window\.falaPorVoz\?\.parar\(\);/.test(escuta) || 'a chamada cala a fala',
         /window\.falaPorVoz\?\.parar\(\); \/\/ a voz do AuGPT/.test(ler('renderer/app-abas.js')) || 'pedido novo cala',
@@ -138,7 +138,7 @@ module.exports = [
     },
   },
   {
-    nome: 'voz mais natural (09/12): as frases saem em trechos (a entonação de pergunta não se perde no ponto); a 1ª frase da fala sai sozinha para começar logo',
+    nome: 'voz mais natural (09/12): as frases saem em trechos (a entonação de pergunta não se perde no ponto); o 1º trecho sai sozinho para começar logo, com ~40 letras (10/12: só "Olá, Davi." deixava uma pausa longa) e o 2º curto',
     tipo: 'unidade',
     executar() {
       const t = 'Oi, Davi! Ficou em dúvida? Pode perguntar. O recomendado é o Qwen.';
@@ -146,8 +146,8 @@ module.exports = [
       const main = ler('electron/main.js');
       return [
         JSON.stringify(trechosParaFalar(t)) === JSON.stringify([t]) || trechosParaFalar(t),
-        JSON.stringify(trechosParaFalar(t, { comecoRapido: true })) === JSON.stringify(['Oi, Davi!', 'Ficou em dúvida? Pode perguntar. O recomendado é o Qwen.']) || trechosParaFalar(t, { comecoRapido: true }),
-        trechosParaFalar(longo).every((x) => x.length <= 260) && trechosParaFalar(longo).join(' ') === longo || 'trecho longo dividido sem perder nada',
+        JSON.stringify(trechosParaFalar(t, { comecoRapido: true })) === JSON.stringify(['Oi, Davi! Ficou em dúvida? Pode perguntar.', 'O recomendado é o Qwen.']) || trechosParaFalar(t, { comecoRapido: true }),
+        trechosParaFalar(longo).every((x) => x.length <= 300) && trechosParaFalar(longo).join(' ') === longo || 'trecho longo dividido sem perder nada',
         main.includes("voz.falar(frases.join(' '), { ...opcoes, comecoRapido })") && main.includes('const comecoRapido = !falado.length;') || 'o app manda o lote junto',
       ];
     },
@@ -174,6 +174,27 @@ module.exports = [
         main.includes("config.save({ vozNome: config.data.vozNome === 'pf_dora' ? 'F1' : VOZ_PADRAO })") || 'voz salva antiga',
         main.includes("taxa: require('../src/fala/voz').TAXA") || 'a taxa vai para a tela',
         voz.includes("fs.rmSync(path.join(this.dir, 'kokoro')") && !fs.existsSync(path.join(__dirname, '../../src/fala/espeak.js')) || 'o Kokoro e o eSpeak saem',
+      ];
+    },
+  },
+  {
+    nome: 'voz pelo Jarvis (10/12, Davi): o "Pipo" vira "Jarvis" ("Ei Pipo" o Whisper ouvia "PEOPLE"); a resposta do chat é reescrita como fala pelo modelo leve (Gemma 4 E2B) e dita aos pedaços — sem listas, tabelas e citações, sem cumprimento; sem o modelo leve, o resumo de antes; com ele, nada de ler a escrita aos pedaços',
+    tipo: 'unidade',
+    executar() {
+      const { sistemaDaFalaDaResposta, respostaParaResumir } = require('../../src/fala/voz-paralela');
+      const { trechosParaFalar } = require('../../src/fala/voz');
+      const main = ler('electron/main.js');
+      const fala = ler('renderer/fala.js');
+      const longo = trechosParaFalar('Olá, Davi. ' + 'Esta é uma frase de exemplo com umas palavras. '.repeat(8), { comecoRapido: true });
+      const md = 'A cotação [1]:\n\n| Tipo | Valor |\n|---|---|\n| Comercial | R$ 5,71 |\n\nVeja [aqui](https://x.com).\n\n---\n**Fontes**\n1. x';
+      return [
+        respostaParaResumir(md) === 'A cotação :\n\n| Tipo | Valor |\n\n| Comercial | R$ 5,71 |\n\nVeja aqui.' || respostaParaResumir(md),
+        /Não cumprimente/.test(sistemaDaFalaDaResposta()) && /não invente/.test(sistemaDaFalaDaResposta()) && /Você é o Jarvis/.test(sistemaDaFalaDaResposta()) || 'o pedido ao modelo leve',
+        longo[0].length >= 40 && longo[1].length <= 140 || longo,
+        main.includes("ipcMain.handle('voz:falarResposta'") && main.includes('const aosPoucos = falaAosPoucos();') || 'a fala aos pedaços',
+        main.includes("if (nomeAntigo) config.save({ nomeDaChamada: 'Jarvis' });") && main.includes('aplicarNomeDaChamada({ zerar: nomeAntigo });') || 'o Pipo salvo vira Jarvis',
+        fala.includes('deveFalar() && !config.modeloDaVoz) {') && fala.includes('const r = await api.voz.falarResposta({ texto: d.resumo })') || 'a tela usa a fala reescrita',
+        !/\bPipo\b/.test(ler('renderer/index.html').replace(/<!--[\s\S]*?-->/g, '')) && !/['"]Pipo['"]/.test(ler('renderer/boas-vindas.js')) || 'a tela diz Jarvis',
       ];
     },
   },

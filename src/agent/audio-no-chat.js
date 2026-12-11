@@ -14,7 +14,7 @@ const semAcento = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '')
 /** { audios: [{ nome, duracao, texto }], pergunta } ou null. Com outros anexos junto, quem responde é o agente. */
 function pedidoDeAudio(objetivo) {
   const t = String(objetivo || '');
-  if (/\n\nArquivos anexados, já copiados/.test(t)) return null;
+  if (/\n\nArquivos anexados, já copiados/.test(t) || /, visto pelo Qwen3-VL:\n/.test(t)) return null;
   const audios = [...t.matchAll(BLOCO)].map((m) => ({ nome: m[1], duracao: m[2], texto: m[3].trim() }));
   if (!audios.length) return null;
   const pergunta = t.replace(BLOCO, '').trim();
@@ -54,4 +54,46 @@ async function responderAudio({ pedido, deps = {}, config = {} }) {
   return { ...SEM_PESQUISA, texto, modo: 'audio', noIdioma: en };
 }
 
-module.exports = { pedidoDeAudio, responderAudio };
+
+/*
+ * Vídeo anexado (11/12, Davi: "adicione o recurso de ver vídeos ao chat"): a tela já mandou o vídeo ao Qwen3-VL
+ * (src/video/ver-video.js), que devolveu o relatório com os tempos, e o Whisper, as falas com o tempo. Aqui o modelo
+ * principal lê os dois e responde ao pedido ("do que se trata?", "onde ele fala do Fallen?"); sem pedido, descreve.
+ */
+const BLOCO_VIDEO = /\n*Vídeo "([^"\n]+)" \(([\d:]+)\), visto pelo Qwen3-VL:\n"""\n([\s\S]*?)\n"""(?:\n\nFalas do vídeo, com o tempo \(Whisper\):\n"""\n([\s\S]*?)\n""")?/g;
+const SO_O_VIDEO = /^(descreva este video\.?|o que tem (neste|nesse) video\??|descreva|resuma|resuma este video\.?)$/;
+
+function pedidoDeVideo(objetivo) {
+  const t = String(objetivo || '');
+  if (/\n\nArquivos anexados, já copiados/.test(t)) return null; // com outros arquivos junto, quem responde é o agente
+  const videos = [...t.matchAll(BLOCO_VIDEO)].map((m) => ({ nome: m[1], duracao: m[2], relatorio: m[3].trim(), falas: (m[4] || '').trim() }));
+  if (!videos.length) return null;
+  const pergunta = t.replace(BLOCO_VIDEO, '').trim();
+  return { videos, pergunta: SO_O_VIDEO.test(semAcento(pergunta)) ? '' : pergunta };
+}
+
+async function responderVideo({ pedido, deps = {}, config = {} }) {
+  const en = config.idiomaEfetivo === 'en';
+  const sistema = en
+    ? 'You receive a report of a video written by a vision model (Qwen3-VL) that saw frames every few seconds, plus the speech transcribed by Whisper with timestamps. The vision model may have mistaken small details; Whisper may have misheard a name. Answer in English. Cite the time (mm:ss) of what you mention. Use ONLY what is in the report and the speech: never invent names, numbers or facts.'
+    : 'Você recebe o relatório de um vídeo escrito por um modelo de visão (Qwen3-VL), que viu quadros a cada poucos segundos, e as falas transcritas pelo Whisper com o tempo. O modelo de visão pode ter errado detalhes pequenos; o Whisper pode ter ouvido errado um nome. Responda em português do Brasil, em texto corrido e organizado. Cite o tempo (mm:ss) do que mencionar. Use SÓ o que está no relatório e nas falas: nunca invente nomes, números ou fatos.';
+  const tarefa = pedido.pergunta
+    ? `${en ? 'Request' : 'Pedido'}: ${pedido.pergunta}`
+    : en ? 'Describe the video in detail: what it is about, what happens from start to end (with the times), who appears and the tone.' : 'Descreva o vídeo em detalhes: do que se trata, o que acontece do começo ao fim (com os tempos), quem aparece e o tom.';
+  const material = pedido.videos.map((v) => `[${v.nome}, ${v.duracao}]\n${en ? 'Report' : 'Relatório'}:\n${v.relatorio}${v.falas ? `\n\n${en ? 'Speech' : 'Falas'}:\n${v.falas}` : ''}`).join('\n\n');
+  const msgs = [{ role: 'system', content: sistema }, { role: 'user', content: `${material}\n\n${tarefa}` }];
+  let texto = '';
+  try {
+    texto = String((await deps.escrever?.(msgs, (pedaco) => deps.emit?.('resposta-token', { pedaco, noIdioma: en }))) || '').trim();
+  } catch {
+    texto = '';
+  }
+  if (!texto) {
+    // sem o modelo principal, fica o relatório do Qwen3-VL
+    texto = pedido.videos.map((v) => `🎬 **${v.nome}** (${v.duracao})\n\n${v.relatorio}`).join('\n\n');
+    deps.emit?.('resposta-token', { pedaco: texto, noIdioma: en });
+  }
+  return { ...SEM_PESQUISA, texto, modo: 'video', noIdioma: en };
+}
+
+module.exports = { pedidoDeAudio, responderAudio, pedidoDeVideo, responderVideo };

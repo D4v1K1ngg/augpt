@@ -35,6 +35,11 @@ const ARQUIVOS = [
   { nome: 'voice_styles/M1.json', bytes: 291748, sha256: 'e35604687f5d23694b8e91593a93eec0e4eca6c0b02bb8ed69139ab2ea6b0a5b' },
   { nome: 'voice_styles/F1.json', bytes: 292046, sha256: 'bbdec6ee00231c2c742ad05483df5334cab3b52fda3ba38e6a07059c4563dbc2' },
 ];
+// as vozes a mais (10/12): pequenas (~290 KB), baixadas quando escolhidas — quem já tinha a voz não baixa tudo de novo
+const ESTILOS_A_MAIS = [
+  { nome: 'voice_styles/M5.json', bytes: 291469, sha256: 'dd22b92740314321f8ae11c5e87f8dd60d060f15dd3a632b5adf77f471f77af2' },
+  { nome: 'voice_styles/F5.json', bytes: 291479, sha256: '45966e73316415626cf41a7d1c6f3b4c70dbc1ba2bee5c1978ef0ce33244fc8d' },
+];
 // do npm (o sha512 do registro conferido em 27/10; aqui, o SHA-256 dos mesmos arquivos)
 const MOTOR = [
   { pacote: 'onnxruntime-common', url: 'https://registry.npmjs.org/onnxruntime-common/-/onnxruntime-common-1.21.0.tgz', bytes: 64246, sha256: '9c6126102b312514e64703c0922772974ee5c83e89eb345161226bcfeb67a22c' },
@@ -46,6 +51,9 @@ const TAMANHO_MB = Math.round((ARQUIVOS.reduce((s, a) => s + a.bytes, 0) + MOTOR
 const VOZES = {
   M1: { nome: 'Masculina', velocidade: 1.05 },
   F1: { nome: 'Feminina', velocidade: 1.0 },
+  // 10/12 (Davi: "quanto as novas vozes eu gostei dessas 'M5' e 'F5'"): baixadas na 1ª vez que forem usadas
+  M5: { nome: 'Masculina 2', velocidade: 1.0, sobDemanda: true },
+  F5: { nome: 'Feminina 2', velocidade: 1.0, sobDemanda: true },
 };
 const VOZ_PADRAO = 'M1';
 const TAXA = 44100;
@@ -181,13 +189,16 @@ function textoCorrido(markdown, { maximo = 450, semAviso = false } = {}) {
 /** Frases de até ~220 caracteres (frase curta começa a falar antes). */
 function frasesParaFalar(texto) {
   // só pontuação seguida de espaço encerra a frase (27/10: "R$ 6.999,90" e "teclado.txt" eram cortados no ponto)
-  const frases = String(texto || '').split(/(?<=[.!?;…])\s+/);
+  // 10/12 (Davi, ouvindo a mesma frase cortada e inteira: "as duas frases inteiras ficou muito melhor… as outras parecem
+  // com sotaque de português de Portugal"): o ";" não corta mais — a frase vai inteira (até 300 letras, o que o
+  // modelo aceita de uma vez)
+  const frases = String(texto || '').split(/(?<=[.!?…])\s+/);
   const saida = [];
   for (let f of frases.map((x) => x.trim()).filter(Boolean)) {
-    while (f.length > 220) {
-      const corte = Math.max(f.lastIndexOf(', ', 220), f.lastIndexOf(' ', 200));
-      saida.push(f.slice(0, corte > 60 ? corte + 1 : 220).trim());
-      f = f.slice(corte > 60 ? corte + 1 : 220).trim();
+    while (f.length > 300) {
+      const corte = Math.max(f.lastIndexOf('; ', 300), f.lastIndexOf(', ', 300), f.lastIndexOf(' ', 280));
+      saida.push(f.slice(0, corte > 60 ? corte + 1 : 300).trim());
+      f = f.slice(corte > 60 ? corte + 1 : 300).trim();
     }
     if (f) saida.push(f);
   }
@@ -200,12 +211,21 @@ function frasesParaFalar(texto) {
  * ouvia ponto final); no trecho junto com as vizinhas, sai pergunta. Junta as frases até ~`maximo` letras (o modelo
  * aceita ~510 fonemas); com `comecoRapido`, a 1ª frase sai sozinha, para a voz começar logo (~0,3 s).
  */
-function trechosParaFalar(texto, { comecoRapido = false, maximo = 260 } = {}) {
+function trechosParaFalar(texto, { comecoRapido = false, maximo = 300 } = {}) {
   const frases = frasesParaFalar(texto);
-  const saida = comecoRapido && frases.length ? [frases.shift()] : [];
+  const saida = [];
+  if (comecoRapido && frases.length) {
+    // 10/12 (Davi: "ele apenas fala (Oi Davi) faz uma pausa longa e depois começa a ler"): o 1º trecho só com
+    // "Olá, Davi." durava menos de 1 s e o seguinte (até 260 letras) levava mais que isso para ficar pronto. Agora
+    // o 1º junta frases até ~40 letras e o 2º fica curto (~140): cada um fica pronto enquanto o anterior toca.
+    let primeiro = frases.shift();
+    while (primeiro.length < 40 && frases.length) primeiro = `${primeiro} ${frases.shift()}`;
+    saida.push(primeiro);
+  }
   let atual = '';
   for (const f of frases) {
-    if (atual && atual.length + 1 + f.length > maximo) (saida.push(atual), (atual = ''));
+    const limite = comecoRapido && saida.length === 1 ? Math.min(160, maximo) : maximo;
+    if (atual && atual.length + 1 + f.length > limite) (saida.push(atual), (atual = ''));
     atual = atual ? `${atual} ${f}` : f;
   }
   if (atual) saida.push(atual);
@@ -354,9 +374,12 @@ class Voz {
     this.sessoes = { dp, texto, vetor, vocoder };
   }
 
-  estilo(voz) {
+  async estilo(voz) {
     const nome = VOZES[voz] ? voz : VOZ_PADRAO;
     if (!this.estilos.has(nome)) {
+      const a = ESTILOS_A_MAIS.find((x) => x.nome === `voice_styles/${nome}.json`);
+      const alvo = path.join(this.modelo, 'voice_styles', `${nome}.json`);
+      if (a && !(fs.existsSync(alvo) && fs.statSync(alvo).size === a.bytes)) await baixarConferindo(`${HF}/${a.nome}`, alvo, { sha256: a.sha256, buscar: this.buscar, emitir: () => {}, rotulo: a.nome, total: a.bytes });
       const j = JSON.parse(fs.readFileSync(path.join(this.modelo, 'voice_styles', `${nome}.json`), 'utf8'));
       const { Tensor } = this.ort;
       this.estilos.set(nome, { ttl: new Tensor('float32', Float32Array.from(j.style_ttl.data.flat(Infinity)), j.style_ttl.dims), dp: new Tensor('float32', Float32Array.from(j.style_dp.data.flat(Infinity)), j.style_dp.dims) });
@@ -374,7 +397,7 @@ class Voz {
     const ids = [...textoDoModelo(texto, idioma === 'en' ? 'en' : 'pt')].map((c) => this.indice[c.charCodeAt(0)] ?? 0);
     const idsT = new Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]);
     const mascara = new Tensor('float32', new Float32Array(ids.length).fill(1), [1, 1, ids.length]);
-    const estilo = this.estilo(voz);
+    const estilo = await this.estilo(voz);
     const vel = (VOZES[voz] || VOZES[VOZ_PADRAO]).velocidade * Math.min(1.3, Math.max(0.8, Number(velocidade) || 1));
     const duracao = (await dp.run({ text_ids: idsT, style_dp: estilo.dp, text_mask: mascara })).duration.data[0] / vel;
     const emb = (await codificador.run({ text_ids: idsT, style_ttl: estilo.ttl, text_mask: mascara })).text_emb;
@@ -405,4 +428,4 @@ class Voz {
   }
 }
 
-module.exports = { Voz, VOZES, VOZ_PADRAO, TAXA, textoParaFalar, frasesParaFalar, trechosParaFalar, apararPausas, textoDoModelo, extrairTgz, ARQUIVOS, MOTOR };
+module.exports = { Voz, VOZES, VOZ_PADRAO, TAXA, textoParaFalar, frasesParaFalar, trechosParaFalar, apararPausas, textoDoModelo, extrairTgz, ARQUIVOS, ESTILOS_A_MAIS, MOTOR };

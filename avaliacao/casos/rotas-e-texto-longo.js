@@ -33,7 +33,7 @@ module.exports = [
       return [
         rotas.textoLongo(longa) === true && rotas.escolherRota({ objetivo: longa, conversa: [], config: {} }) === null || 'a prova não escolhe rota',
         rotas.reconhecida({ objetivo: 'otimize a placa de rede', conversa: [], config: {} })?.rota.id === 'ajustes_de_rede' && rotas.escolherRota({ objetivo: 'quanto é 12*7?', conversa: [], config: {} })?.rota.id === 'conta' || 'o pedido curto continua reconhecido',
-        rotas.ROTAS.filter((r) => r.aceitaTextoLongo).map((r) => r.id).join() === 'audio_transcrito,boleto' || 'só o áudio e o boleto aceitam texto longo',
+        rotas.ROTAS.filter((r) => r.aceitaTextoLongo).map((r) => r.id).join() === 'video_visto,audio_transcrito,boleto' || 'só o vídeo, o áudio e o boleto aceitam texto longo',
         rotas.textoLongo(`resuma este arquivo\n\nArquivos anexados, já copiados para a pasta de trabalho:\n- ${'x'.repeat(900)}`) === false || 'os anexos não contam',
         nucleo.questaoDeProva(PROVA) === true || '"Pergunta 1" com "a." é prova',
         nucleo.questaoDeProva('Questão 1\na) sim\nb) não') === true && nucleo.questaoDeProva('qual a pergunta 1 do Enem?') === false || 'o formato antigo continua; pergunta solta não',

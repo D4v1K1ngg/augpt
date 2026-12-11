@@ -217,7 +217,7 @@ function pintar() {
       ...rec.alternativas.map((m) => linha({ valor: m.nome, titulo: m.rotulo, detalhe: m.cabe === false ? t('pesado para este PC: ficaria lento') : '', direita: tamanhoOu(m), pesado: m.cabe === false })),
       // o modelo do Pipo, baixado pelo instalador, também pesquisa (09/12: 9,0 contra 8,9 do Qwen 9B nas 8 perguntas
       // da régua de qualidade; mais fraco em comparação e método)
-      ...(temModelo(PIPO) && !rec.alternativas.some((m) => m.nome === PIPO) ? [linha({ valor: PIPO, titulo: t('Gemma 4 E2B (o modelo do Pipo)'), detalhe: t('Já está baixado. Bom nas perguntas do dia a dia; mais fraco em comparações e análises.'), direita: tamanhoOu({ nome: PIPO }) })] : []),
+      ...(temModelo(PIPO) && !rec.alternativas.some((m) => m.nome === PIPO) ? [linha({ valor: PIPO, titulo: t('Gemma 4 E2B (o modelo do Jarvis)'), detalhe: t('Já está baixado. Bom nas perguntas do dia a dia; mais fraco em comparações e análises.'), direita: tamanhoOu({ nome: PIPO }) })] : []),
       linha({ valor: DEPOIS, titulo: t('Decidir depois'), detalhe: t('O AuGPT abre sem modelo principal; dá para baixar em Ajustes → Modelos quando quiser.'), direita: '' })
     ))
   );
@@ -353,7 +353,7 @@ function contextoDaEscolha() {
   const rec = e.recomendacao;
   const placa = c.gpus?.length ? c.gpus.map((g) => `${g.nome} com ${g.vramGB} GB`).join(', ') : 'sem placa de vídeo dedicada';
   const escolhido = bv.escolhido === DEPOIS ? null : escolhidoDe(rec);
-  const linhas = [rec.principal, ...rec.alternativas, ...(temModelo(PIPO) ? [{ nome: PIPO, rotulo: 'Gemma 4 E2B (o próprio Pipo; bom no dia a dia, mais fraco em comparações e análises)', downloadGB: 3.4 }] : [])].map(
+  const linhas = [rec.principal, ...rec.alternativas, ...(temModelo(PIPO) ? [{ nome: PIPO, rotulo: 'Gemma 4 E2B (o próprio Jarvis; bom no dia a dia, mais fraco em comparações e análises)', downloadGB: 3.4 }] : [])].map(
     (m) => `- ${m.rotulo}: ${temModelo(m.nome) ? 'já instalado' : `${m.downloadGB} GB para baixar`}${m.nome === rec.principal.nome ? `; RECOMENDADO porque ${rec.principal.motivo}` : ''}${m.cabe === false ? '; pesado para este computador (ficaria lento)' : ''}`
   );
   return [`Computador: ${placa}; ${c.ramTotalGB} GB de RAM.`, `Marcado agora: ${escolhido ? escolhido.rotulo : 'decidir depois'}.`, 'Modelos:', ...linhas].join('\n');
@@ -451,7 +451,7 @@ async function abrirBoasVindas() {
 function pintarPipo() {
   const cfg = bv.cfg || {};
   const ativo = Boolean(cfg.modeloDaVoz);
-  const nome = !cfg.nomeDaChamada || /^(gpt|augpt)$/i.test(cfg.nomeDaChamada) ? 'Pipo' : cfg.nomeDaChamada;
+  const nome = !cfg.nomeDaChamada || /^(gpt|augpt)$/i.test(cfg.nomeDaChamada) ? 'Jarvis' : cfg.nomeDaChamada;
   $('bvPipoCartao').classList.toggle('dormindo', !ativo);
   $('bvPipoTexto').textContent = ativo
     ? t('Ele conversa com você pela voz enquanto o AuGPT pesquisa. É só chamar: "{nome}, vai chover amanhã?". No próximo passo ele já tira suas dúvidas. Dá para trocar o nome em Ajustes.', { nome })
@@ -469,7 +469,7 @@ async function concluir(pedido) {
   const pronto = bv.passo === 4;
   const nome = $('bvNome').value.trim();
   // o Pipo (09/12): na primeira vez, quem ainda chama pelo nome de fábrica ("GPT") passa a chamar o Pipo
-  const nomeAssistente = bv.cfg && bv.cfg.boasVindasConcluida !== true && (!bv.cfg.nomeDaChamada || /^gpt$/i.test(bv.cfg.nomeDaChamada)) ? 'Pipo' : '';
+  const nomeAssistente = bv.cfg && bv.cfg.boasVindasConcluida !== true && (!bv.cfg.nomeDaChamada || /^gpt$/i.test(bv.cfg.nomeDaChamada)) ? 'Jarvis' : '';
   try {
     if (pronto) await api.boasVindas.concluir({ modelo, nome, idioma: bv.idioma });
     else await api.config.set({ boasVindasConcluida: true, nomeDoUsuario: nome, idioma: bv.idioma });

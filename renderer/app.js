@@ -185,9 +185,16 @@ function pintarAnexos(modo) {
   if (!lista.length) return;
 
   lista.forEach((a, i) => {
-    const detalhe = a.erro ? '' : a.transcrevendo != null ? `${tr('transcrevendo…')} ${a.transcrevendo}%` : a.transcricao != null ? `🎙️ ${window.audioAnexo.duracao(a.segundos || 0)}` : '';
+    const detalhe = a.erro ? '' : a.vendo ? a.vendo : a.relatorio != null ? `🎬 ${tr('visto')} · ${window.audioAnexo.duracao(a.segundos || 0)}` : a.transcrevendo != null ? `${tr('transcrevendo…')} ${a.transcrevendo}%` : a.transcricao != null ? `🎙️ ${window.audioAnexo.duracao(a.segundos || 0)}` : '';
     alvo.appendChild(cartaoDeAnexo(a, { detalhe, aoRemover: () => { anexos[modo].splice(i, 1); pintarAnexos(modo); } }));
   });
+  // o vídeo que não deu para ver (11/12): o aviso à vista, não só no título do cartão
+  for (const a of lista.filter((x) => x.video && x.erro)) {
+    const aviso = document.createElement('div');
+    aviso.className = 'dica anexo-aviso';
+    aviso.textContent = `🎬 ${a.nome}: ${a.erro}`;
+    alvo.appendChild(aviso);
+  }
 }
 
 /** Os anexos enviados, como cartões, na mensagem do usuário (acima do texto). */
@@ -206,17 +213,18 @@ function anexosDoPedido(conteudo) {
   const m = /\n\nArquivos anexados, já copiados para a pasta de trabalho:\n([\s\S]*?)\nUse ler_arquivo para abri-los\./.exec(String(conteudo || ''));
   if (!m) return { texto: conteudo, anexos: [] };
   const lista = m[1].split('\n').map((l) => /^- (.+?)(?: \(([\d.,]+ (?:B|KB|MB))\))?$/.exec(l.trim())).filter(Boolean).map(([, relativo]) => ({ nome: relativo.split(/[\\/]/).pop(), relativo }));
-  return { texto: String(conteudo).replace(m[0], '').replace(/\n\nTranscrição do áudio "[\s\S]*$/, '').trim(), anexos: lista };
+  return { texto: String(conteudo).replace(m[0], '').replace(/\n\nTranscrição do áudio "[\s\S]*$/, '').replace(/\n\nVídeo "[^"\n]+" \([\d:]+\), visto pelo Qwen3-VL:[\s\S]*$/, '').trim(), anexos: lista };
 }
 
 /** Põe na fila os arquivos que chegaram (botão, colar ou arrastar). */
 function adicionarAnexos(modo, arquivos = []) {
   for (const arquivo of arquivos) {
-    if (modo === 'chat' && !arquivo.ehTexto && !arquivo.audio) {
+    if (modo === 'chat' && !arquivo.ehTexto && !arquivo.audio && !arquivo.video) {
       arquivo.erro = 'a aba Conversa só lê arquivos de texto — use a aba Agente para este formato';
     }
     anexos[modo].push(arquivo);
     prepararAudio(arquivo, modo);
+    prepararVideo(arquivo, modo);
   }
   pintarAnexos(modo);
 }
@@ -267,6 +275,36 @@ function prepararAudio(arquivo, modo) {
   }
 }
 
+/*
+ * Vídeo anexado (11/12): o Qwen3-VL vê os quadros e o Whisper ouve as falas, já ao anexar; o envio espera (`pronto`).
+ * Sem o Qwen3-VL instalado, o cartão avisa. Enquanto ele vê, o modelo principal sai da placa; no fim, volta.
+ */
+const videoVendo = new Map(); // videoId → anexo (o progresso chega pelo id)
+function prepararVideo(arquivo, modo) {
+  if (!arquivo.video || arquivo.erro) return;
+  arquivo.vendo = tr('preparando o vídeo…');
+  videoVendo.set(arquivo.videoId, { arquivo, modo });
+  arquivo.pronto = api.video.analisar({ id: arquivo.videoId })
+    .then((r) => {
+      if (r?.naoInstalado) arquivo.erro = tr('para ver vídeos, instale o Qwen3-VL 8B em Ajustes → Componentes (cerca de 9,9 GB): o recurso só funciona com ele');
+      else if (!r?.ok) arquivo.erro = `${tr('não consegui ver o vídeo')}: ${r?.error || ''}`;
+      else Object.assign(arquivo, { relatorio: r.texto, segundos: r.segundos });
+    })
+    .catch((err) => { arquivo.erro = `${tr('não consegui ver o vídeo')}: ${err.message}`; })
+    .finally(() => {
+      delete arquivo.vendo;
+      videoVendo.delete(arquivo.videoId);
+      pintarAnexos(modo);
+      api.agent.aquecer({ forcar: true }).catch(() => {}); // o modelo principal volta à placa
+    });
+}
+window.progressoDoVideo = ({ id, texto }) => {
+  const v = videoVendo.get(id);
+  if (!v || !texto) return;
+  v.arquivo.vendo = texto;
+  pintarAnexos(v.modo);
+};
+
 async function anexar(modo) {
   const botao = $(modo === 'agente' ? 'btnAnexoAgente' : 'btnAnexoChat');
   botao.disabled = true;
@@ -289,14 +327,15 @@ function consumirAnexos(modo) {
   const rotulo = lista.map((a) => a.nome).join(', ');
   // o áudio vai como transcrição (31/10): a rota audio-no-chat.js resume e responde
   const transcricoes = lista.filter((a) => a.transcricao != null).map((a) => `\n\nTranscrição do áudio "${a.nome}" (${window.audioAnexo.duracao(a.segundos || 0)}):\n"""\n${a.transcricao || '(sem fala no áudio)'}\n"""`).join('');
+  const videos = lista.filter((a) => a.relatorio != null).map((a) => a.relatorio).join('');
 
   if (modo === 'agente') {
-    const outros = lista.filter((a) => a.transcricao == null);
-    if (!outros.length) return { rotulo, contexto: transcricoes };
+    const outros = lista.filter((a) => a.transcricao == null && a.relatorio == null);
+    if (!outros.length) return { rotulo, contexto: transcricoes + videos };
     const linhas = outros.map((a) => `- ${a.relativo}${a.tamanho ? ` (${kb(a.tamanho)})` : ''}`).join('\n');
     return {
       rotulo,
-      contexto: `\n\nArquivos anexados, já copiados para a pasta de trabalho:\n${linhas}\nUse ler_arquivo para abri-los.${transcricoes}`,
+      contexto: `\n\nArquivos anexados, já copiados para a pasta de trabalho:\n${linhas}\nUse ler_arquivo para abri-los.${transcricoes}${videos}`,
     };
   }
 
@@ -304,7 +343,7 @@ function consumirAnexos(modo) {
     .filter((a) => a.texto)
     .map((a) => `--- ${a.nome} ---\n${a.texto}${a.truncado ? '\n[…arquivo truncado]' : ''}`)
     .join('\n\n');
-  return { rotulo, contexto: (blocos ? `\n\nConteúdo dos arquivos anexados:\n\n${blocos}` : '') + transcricoes };
+  return { rotulo, contexto: (blocos ? `\n\nConteúdo dos arquivos anexados:\n\n${blocos}` : '') + transcricoes + videos };
 }
 
 $('btnAnexoAgente').addEventListener('click', () => anexar('agente'));

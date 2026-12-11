@@ -216,17 +216,11 @@
         </svg>
         Utilitários
       </button>
-      <button class="nav-item" id="navEstudio" role="tab" aria-selected="false">
-        <svg class="nav-icone" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4 9.5a6 6 0 0 0 12 0M10 15.5v2.5M7 18h6"/>
-        </svg>
-        Estúdio de voz
-      </button>
       <button class="nav-item" id="navStudio" role="tab" aria-selected="false">
         <svg class="nav-icone" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="2.5" y="4" width="15" height="12" rx="2.5"/><path d="M2.5 7.5h15M6 4l1.5 3.5M10 4l1.5 3.5M14 4l1.5 3.5"/>
         </svg>
-        Studio
+        Studio IA
       </button>
       <button class="nav-item" id="navTradutor" role="tab" aria-selected="false">
         <svg class="nav-icone" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -558,11 +552,110 @@
   </section>
 
   <!-- ------------------------------ estúdio de voz (11/11, renderer/estudio.js) ------------------------------ -->
+  <!-- Studio IA (11/12, Davi: "mudar o nome para 'studio IA' e mover o 'estúdio de voz' para dentro dela e criar uma
+       espécie de biblioteca, onde podemos selecionar ambos os recursos") -->
+  <section class="pagina" id="viewStudioIA" hidden>
+    <div class="pagina-rolagem">
+      <div class="pagina-coluna">
+        <header class="pagina-topo">
+          <div>
+            <h1>Studio IA</h1>
+            <p>Crie áudio e vídeo com a IA, tudo no seu computador. Escolha um recurso.</p>
+          </div>
+        </header>
+        <div class="studio-biblioteca">
+          <button type="button" class="studio-recurso" data-abrir="estudio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <b>Estúdio de voz</b>
+            <span>Transforme texto em áudio falado, com vozes prontas ou a sua. Os áudios ficam em "Meus áudios".</span>
+          </button>
+          <button type="button" class="studio-recurso" data-abrir="studio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9h18M7.5 5l1.5 4M12 5l1.5 4M16.5 5l1.5 4"/></svg>
+            <b>Vídeo: legendas e dublagem</b>
+            <span>Abra um vídeo ou cole um link: transcreva, traduza a legenda, separe a voz do fundo e duble.</span>
+          </button>
+          <button type="button" class="studio-recurso" data-abrir="editor">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M9 16v4M15 16v4M8 8l3 2-3 2zM14 9h3M14 11h2"/></svg>
+            <b>Editor IA</b>
+            <span>Junte vários vídeos e músicas: a IA vê e ouve tudo, descobre o tema e propõe como montar o vídeo.</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Editor IA (11/12, renderer/editor-ia.js): fase 1 = o projeto e a análise; fase 2 = o plano na linha do tempo, a
+       conversa com o editor dentro da tela de edição (Davi: "daria um aspecto mais profissional") e a exportação -->
+  <section class="pagina editor-pagina" id="viewEditorIA" hidden>
+    <div class="editor">
+      <header class="editor-topo">
+        <div class="editor-titulo">
+          <button type="button" class="studio-voltar" data-abrir="studioia">← Studio IA</button>
+          <h1>Editor IA</h1>
+          <span class="studio-arquivo" id="edTitulo">Nenhum plano ainda</span>
+        </div>
+        <div class="linha-botoes">
+          <span class="ed-acabamento" id="edAcabamento"></span>
+          <button class="btn-secundario" id="edMostrar" hidden>Mostrar o arquivo</button>
+          <button class="btn-primario" id="edExportar" disabled>Aprovar e exportar</button>
+        </div>
+      </header>
+      <div class="editor-meio">
+        <aside class="editor-midia" aria-label="Mídia do projeto">
+          <div class="editor-cabeca">
+            <h3>Mídia</h3>
+            <div class="linha-botoes">
+              <button class="btn-secundario" id="edAdicionar">Adicionar…</button>
+              <button class="btn-primario" id="edAnalisar" disabled>Analisar</button>
+            </div>
+          </div>
+          <ul class="editor-lista" id="edLista"></ul>
+          <div class="ed-dublagem" id="edDublagem" hidden>
+            <label>Dublar em <select id="edDubIdioma"></select></label>
+            <label>Voz <select id="edDubVoz"></select></label>
+          </div>
+          <p class="dica" id="edAvisoVisao" hidden>Sem o Qwen3-VL 8B, a IA não vê as imagens dos vídeos: só ouve as falas e mede o som. Instale em Ajustes → Componentes → Ver vídeos.</p>
+          <div class="linha-botoes">
+            <button class="btn-secundario" id="edParar" hidden>Parar</button>
+            <button class="btn-secundario" id="edLimpar">Começar outro projeto</button>
+          </div>
+        </aside>
+        <div class="editor-previa">
+          <video id="edVideo" controls preload="metadata" hidden></video>
+          <div class="editor-previa-vazia" id="edPreviaVazia">
+            <b>Adicione os vídeos e as músicas, analise e converse com o editor</b>
+            <span>Clique em <b>A IA cria</b> para ela montar sozinha, ou diga o que você quer. O plano aparece na linha do tempo para você aprovar ou mudar.</span>
+          </div>
+          <p class="editor-previa-rotulo" id="edPreviaRotulo"></p>
+          <p class="editor-previa-estado" id="edPreviaEstado"></p>
+        </div>
+        <aside class="editor-chat" aria-label="Conversa com o editor">
+          <h3>Conversa com o editor</h3>
+          <div class="editor-conversa" id="edConversa"></div>
+          <div class="editor-pedido">
+            <textarea id="edPedido" rows="3" placeholder="O que você quer? Ex.: um vídeo de 1 minuto com os melhores momentos, música calma por baixo"></textarea>
+            <div class="linha-botoes">
+              <button class="btn-secundario" id="edAuto" disabled title="A IA decide tudo sozinha: tema, trechos, música e volumes">✨ A IA cria</button>
+              <button class="btn-primario" id="edEnviar" disabled>Enviar</button>
+            </div>
+          </div>
+          <p class="dica" id="edStatus"></p>
+        </aside>
+      </div>
+      <section class="editor-linha" aria-label="Linha do tempo">
+        <div class="editor-linha-topo"><h3>Linha do tempo</h3><span class="dica" id="edDuracao"></span><span class="dica ed-dica-mao">Arraste um trecho para mudar de lugar; puxe as bordas para aparar.</span></div>
+        <div class="editor-trilhas" id="edTrilhas"></div>
+        <div class="editor-inspetor" id="edInspetor" hidden></div>
+      </section>
+    </div>
+  </section>
+
   <section class="pagina" id="viewEstudio" hidden>
     <div class="pagina-rolagem">
       <div class="pagina-coluna estudio">
         <header class="pagina-topo">
           <div>
+            <button type="button" class="studio-voltar" data-abrir="studioia">← Studio IA</button>
             <h1>Estúdio de voz</h1>
             <p>Transforme qualquer texto em áudio falado: escreva, escolha uma voz e clique em <b>Gerar áudio</b>. Tudo roda no seu computador.</p>
           </div>
@@ -661,7 +754,8 @@
     <div class="studio">
       <header class="studio-topo">
         <div class="studio-titulo">
-          <h1>Studio</h1>
+          <button type="button" class="studio-voltar" data-abrir="studioia">← Studio IA</button>
+          <h1>Vídeo</h1>
           <span class="studio-arquivo" id="stNome">Nenhum vídeo aberto</span>
         </div>
         <div class="studio-abrir">
@@ -829,8 +923,8 @@
         <!-- 17/11: legendas e dublagem de vídeo se mudaram para o Studio (renderer/studio.js) -->
         <section class="grupo legendas-atalho">
           <h2>Legendas e dublagem de vídeo</h2>
-          <p class="dica">Agora ficam no <b>Studio</b>, com a prévia do vídeo, a linha do tempo, a legenda editável, a separação da voz e a dublagem.</p>
-          <button class="btn-secundario" id="tradIrStudio">Abrir o Studio</button>
+          <p class="dica">Agora ficam no <b>Studio IA</b>, em Vídeo, com a prévia do vídeo, a linha do tempo, a legenda editável, a separação da voz e a dublagem.</p>
+          <button class="btn-secundario" id="tradIrStudio">Abrir o Studio IA</button>
         </section>
       </div>
     </div>
@@ -1640,6 +1734,16 @@
           <div class="teste-resultado" id="compImgStatus"></div>
         </section>
         <section class="grupo">
+          <h2>Ver vídeos (Qwen3-VL 8B)</h2>
+          <p class="dica">Anexe um vídeo no chat e o AuGPT vê o que acontece nele: o Qwen3-VL olha os quadros (um a cada poucos segundos), o Whisper ouve as falas, e o modelo principal responde com os tempos de cada parte ("do que se trata?", "em que minuto ele fala do Fallen?"). O Qwen3-VL ocupa cerca de 15 GB da placa: enquanto ele vê o vídeo, o modelo principal sai da placa e volta logo depois. Modelo oficial do Qwen (Apache-2.0), conferido pelo SHA-256.</p>
+          <div class="linha"><span>Instalado</span><span class="situacao" id="compVideoInstalado">—</span></div>
+          <div class="linha-botoes">
+            <button class="btn-primario" id="btnCompVideoInstalar" hidden>Instalar</button>
+            <button class="btn-secundario" id="btnCompVideoRemover" hidden>Remover</button>
+          </div>
+          <div class="teste-resultado" id="compVideoStatus"></div>
+        </section>
+        <section class="grupo">
           <h2>Peças 3D (OpenSCAD)</h2>
           <p class="dica">Cria peças para impressora 3D a partir de um pedido: "cria uma peça 3D de um suporte de celular", "faz uma caixa de 80 × 50 × 30 mm para imprimir". O modelo escreve a peça em OpenSCAD, o AuGPT gera o STL e o 3MF na pasta de trabalho e mostra a peça em 3D no chat, para girar. Com o Gemma 4 instalado, ele faz as peças (acertou 9 de 15 nos testes, contra 2 a 3 do Qwen 3.5 9B); formas difíceis (gancho, suportes, engrenagem, caixa com tampa) vêm de uma biblioteca pronta. Versão fixa, conferida pelo SHA-256 publicado.</p>
           <div class="linha"><span>Instalado</span><span class="situacao" id="compScadInstalado">—</span></div>
@@ -1889,7 +1993,7 @@
     <div class="bv-logo"><span class="tile"><span class="sym">Au</span></span><b>AuGPT</b></div>
     <ol class="bv-passos" id="bvPassos" aria-label="Passos">
       <li data-passo="1"><span>1</span>Boas-vindas</li>
-      <li data-passo="2"><span>2</span>Você e o Pipo</li>
+      <li data-passo="2"><span>2</span>Você e o Jarvis</li>
       <li data-passo="3"><span>3</span>Modelo principal</li>
       <li data-passo="4"><span>4</span>Tudo pronto</li>
     </ol>
@@ -1939,7 +2043,7 @@
       <div class="bv-pipo-cartao" id="bvPipoCartao">
         <div class="bv-orb feliz" aria-hidden="true"><div class="bv-rosto"><div class="bv-olhos"><b></b><b></b></div><div class="bv-boca"></div></div></div>
         <div>
-          <b>Este é o Pipo, seu assistente de voz</b>
+          <b>Este é o Jarvis, seu assistente de voz</b>
           <p id="bvPipoTexto"></p>
         </div>
       </div>
@@ -1959,7 +2063,7 @@
       <div class="bv-colunas">
         <ol class="bv-etapas" id="bvEtapas"></ol>
         <aside class="bv-pipo-ajuda" id="bvPipoAjuda" hidden>
-          <div class="bv-pipo-topo"><div class="bv-orb pequena" id="bvPipoOrb" aria-hidden="true"><div class="bv-rosto"><div class="bv-olhos"><b></b><b></b></div><div class="bv-boca"></div></div></div><b>Pergunte ao Pipo</b></div>
+          <div class="bv-pipo-topo"><div class="bv-orb pequena" id="bvPipoOrb" aria-hidden="true"><div class="bv-rosto"><div class="bv-olhos"><b></b><b></b></div><div class="bv-boca"></div></div></div><b>Pergunte ao Jarvis</b></div>
           <div class="bv-pipo-conversa" id="bvPipoConversa" aria-live="polite"></div>
           <form class="bv-pipo-caixa" id="bvPipoForm"><input id="bvPipoPergunta" type="text" maxlength="300" placeholder="Qual é a diferença entre eles?" autocomplete="off" /><button type="submit" aria-label="Perguntar">↑</button></form>
         </aside>
@@ -2030,5 +2134,6 @@
 <script src="acoes-da-resposta.js"></script>
 <script src="tradutor.js"></script>
 <script src="studio.js"></script>
+<script src="editor-ia.js"></script>
 </body>
 </html>

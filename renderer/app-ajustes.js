@@ -1294,6 +1294,14 @@ function pintarComponentes() {
     $('btnCompScadInstalar').textContent = `Instalar (${sc.tamanhoMB || 71} MB)`;
     $('btnCompScadRemover').hidden = !sc.instalado;
   }
+  // ver vídeos (11/12)
+  const vv = componentes?.verVideo || {};
+  if ($('compVideoInstalado')) {
+    $('compVideoInstalado').textContent = vv.instalando ? 'baixando…' : vv.instalado ? `instalado (${vv.pasta})` : 'não instalado';
+    $('btnCompVideoInstalar').hidden = vv.instalado || vv.instalando;
+    $('btnCompVideoInstalar').textContent = `Instalar (${String(vv.tamanhoGB || 9.9).replace('.', ',')} GB)`;
+    $('btnCompVideoRemover').hidden = !vv.instalado;
+  }
   // llama.cpp CUDA (08/12): só aparece com placa NVIDIA
   const cu = componentes?.cuda || {};
   if ($('compCuda')) {
@@ -1409,6 +1417,23 @@ $('btnCompScadInstalar').addEventListener('click', async () => {
   const r = await api.componentes.instalarOpenscad();
   btn.disabled = false;
   $('compScadStatus').textContent = r.ok ? 'pronto ✓ — peça, por exemplo, "cria uma peça 3D de um suporte de celular"' : `erro: ${r.error}`;
+  await carregarModelosEComponentes();
+});
+
+$('btnCompVideoInstalar').addEventListener('click', async () => {
+  const btn = $('btnCompVideoInstalar');
+  btn.disabled = true;
+  $('compVideoStatus').textContent = 'começando…';
+  const r = await api.componentes.instalarVerVideo();
+  btn.disabled = false;
+  $('compVideoStatus').textContent = r.ok ? 'pronto ✓ — anexe um vídeo no chat' : `erro: ${r.error}`;
+  await carregarModelosEComponentes();
+});
+
+$('btnCompVideoRemover').addEventListener('click', async () => {
+  if (!confirm('Remover o Qwen3-VL 8B? Os vídeos anexados deixam de ser vistos até instalar de novo.')) return;
+  const r = await api.componentes.removerVerVideo();
+  $('compVideoStatus').textContent = r.ok ? 'removido' : `erro: ${r.error}`;
   await carregarModelosEComponentes();
 });
 

@@ -87,7 +87,7 @@ module.exports = [
     },
   },
   {
-    nome: 'voz em paralelo aos pedaços (09/12): a primeira frase (ou a primeira vírgula depois de 20 letras) vai para a voz durante a escrita; o [FILA] espera o fim',
+    nome: 'voz em paralelo aos pedaços (09/12): a primeira frase vai para a voz durante a escrita (10/12: só a frase inteira — sem o corte na vírgula e no ";"); o [FILA] espera o fim',
     tipo: 'unidade',
     executar() {
       const t = v.trechoPronto;
@@ -96,7 +96,7 @@ module.exports = [
       return [
         t('Oi. Tudo bem? Eu tô', 0, true) === 'Oi. Tudo bem? ' || t('Oi. Tudo bem? Eu tô', 0, true),
         t('Oi. Tudo bem? Eu tô', 4, true) === 'Tudo bem? ' || 'continua de onde parou',
-        t('Poxa, eu sou uma inteligência artificial, então não', 0, false) === 'Poxa, eu sou uma inteligência artificial, ' || 'vírgula no começo',
+        t('Poxa, eu sou uma inteligência artificial, então não', 0, false) === '' && t('Vou ao porto; porém chove', 0, false) === '' || 'vírgula e ; não cortam',
         t('Poxa, eu sou uma inteligência artificial, então não', 0, true) === '' || 'vírgula só antes de começar',
         t('Oi, tudo', 0, false) === '' || 'pedaço curto espera',
         t('[FILA] Vou ver isso. Já', 0, false) === '' && t('[FI', 0, false) === '' || 'o [FILA] espera o fim',

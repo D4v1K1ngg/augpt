@@ -39,7 +39,14 @@ const SEM_PESQUISA = { fontes: [], produto: false, assuntos: [], buscou: false, 
 
 const ROTAS = [
   {
-    // áudio anexado e já transcrito pela tela (31/10): a primeira — o texto do áudio tem palavra de tudo
+    // vídeo anexado (11/12): o relatório do Qwen3-VL e as falas vão ao modelo principal (antes do áudio)
+    id: 'video_visto',
+    aceitaTextoLongo: true,
+    detecta: ({ objetivo }) => audio.pedidoDeVideo(objetivo),
+    responde: ({ deps, config }, pedido) => audio.responderVideo({ pedido, deps, config }),
+  },
+  {
+    // áudio anexado e já transcrito pela tela (31/10): das primeiras — o texto do áudio tem palavra de tudo
     // ("vai chover", "bom dia") e não pode cair em outra rota
     id: 'audio_transcrito',
     aceitaTextoLongo: true, // o texto do áudio é longo por natureza

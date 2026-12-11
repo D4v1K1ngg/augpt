@@ -138,7 +138,7 @@
    * só o que falta do resumo. Fica para o fim (como antes) a pergunta de preço, de produto ou que muda
    * com o tempo — a conferência ainda pode mexer num número —, e uma resposta que foi reescrita.
    */
-  const turnoDaFala = { podeAntes: false, falouAntes: false, texto: '', inicio: 0, objetivo: '' };
+  const turnoDaFala = { podeAntes: false, falouAntes: false, texto: '', inicio: 0, objetivo: '', comeco: null };
   const comecoOriginal = manipuladores.inicio;
   manipuladores.inicio = (d) => {
     Object.assign(turnoDaFala, { podeAntes: true, falouAntes: false, texto: '', inicio: Date.now(), objetivo: String(d?.objetivo || '') });
@@ -163,7 +163,8 @@
   const tokenOriginal = manipuladores['resposta-token'];
   manipuladores['resposta-token'] = (d = {}) => {
     const r = tokenOriginal?.(d);
-    if (turnoDaFala.podeAntes && !turnoDaFala.falouAntes && deveFalar()) {
+    // com o modelo leve, a resposta é dita no fim, reescrita como fala (10/12): nada de ler a escrita aos pedaços
+    if (turnoDaFala.podeAntes && !turnoDaFala.falouAntes && deveFalar() && !config.modeloDaVoz) {
       turnoDaFala.texto += d.pedaco || '';
       // só o texto corrido: para antes de tabela, bloco de código ou da lista de fontes
       const corrido = turnoDaFala.texto.split(/```|\n\s*\||\n-{3,}/)[0];
@@ -172,7 +173,7 @@
       if (/R\$|US\$|€|%/.test(corrido)) turnoDaFala.podeAntes = false;
       else if (fins.length >= 1 && corrido.length >= 80) {
         turnoDaFala.falouAntes = true;
-        falar(corrido.slice(0, fins[fins.length - 1].index + 1), { parcial: true });
+        turnoDaFala.comeco = falar(corrido.slice(0, fins[fins.length - 1].index + 1), { parcial: true });
       }
     }
     return r;
@@ -180,7 +181,7 @@
 
   // a resposta terminou: fala (ou continua a fala que começou durante a escrita)
   const concluidoOriginal = manipuladores.concluido;
-  manipuladores.concluido = (d = {}) => {
+  manipuladores.concluido = async (d = {}) => {
     concluidoOriginal(d);
     const falar1 = deveFalar() && d.resumo;
     const porVoz = window.falaPorVoz.pedidoPorVoz && config.conversaContinua !== false;
@@ -188,12 +189,28 @@
     turnoDaFala.podeAntes = false;
     if (!falar1) return;
     if (turnoDaFala.falouAntes) {
+      // 09/12 (Davi: "Ei Pipo… não está narrando mais"): o começo da fala espera o "Um momento." acabar (até 3 s); a
+      // resposta curta terminava nessa espera, ainda sem fala atual, e o resto era tomado por "você parou" — só a 1ª
+      // frase saía. Agora o fim espera o começo ser pedido.
+      const comeco = await turnoDaFala.comeco;
       // você parou no meio (Esc, botão, "para"): não recomeça; senão, continua de onde parou
-      if (atual !== null) {
+      if (atual !== null && atual === comeco?.id) {
         seguir = porVoz;
         api.voz.falar(d.resumo, { continuar: true }).catch(() => {});
       }
       return;
+    }
+    if (config.modeloDaVoz) {
+      // 10/12 (Davi: "a escrita do chat não foi pensada para um modelo de voz ditar"): o Gemma 4 E2B reescreve a
+      // resposta como fala e a voz começa pela primeira frase (electron/main.js voz:falarResposta); sem ele, como antes
+      if (fimDaConfirmacao) await Promise.race([fimDaConfirmacao, new Promise((ok) => setTimeout(ok, 3000))]);
+      parar();
+      const r = await api.voz.falarResposta({ texto: d.resumo }).catch(() => null);
+      if (r?.ok) {
+        ultimas.push({ em: Date.now(), texto: r.texto, parcial: false, reescrita: true, primeiroMs: r.primeiroMs, ms: r.ms });
+        if (atual === r.id) seguir = porVoz;
+        return;
+      }
     }
     falar(d.resumo).then((r) => {
       if (r?.ok && atual === r.id) seguir = porVoz;
