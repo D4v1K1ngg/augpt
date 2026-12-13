@@ -58,6 +58,8 @@ def num(o, chave, tipo=float):
 
 def gerar_qwen(o, pedido, texto):
     modo = o.get('modo', 'pronta')  # pronta | descrita | clonar
+    if modo == 'descrita' and (o.get('referencia') or {}).get('audio'):
+        modo = 'clonar'  # a continuação da voz descrita (13/12): o VoiceDesign cria uma voz nova a cada bloco
     tam = '0.6B' if o.get('tamanho') == '0.6B' and modo != 'descrita' else '1.7B'  # a voz descrita só existe no 1.7B
     nome = {'pronta': f'Qwen/Qwen3-TTS-12Hz-{tam}-CustomVoice', 'descrita': 'Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign', 'clonar': f'Qwen/Qwen3-TTS-12Hz-{tam}-Base'}[modo]
     m = carregar(nome, pedido)
@@ -96,8 +98,10 @@ def gerar_omni(o, pedido, texto):
         args['duration'] = num(o, 'duracao')
     if modo == 'descrita' and (o.get('instrucao') or '').strip():
         args['instruct'] = o['instrucao'].strip()
-    if modo == 'clonar':
-        ref = o.get('referencia') or {}
+    # 13/12: a voz descrita (ou sorteada) também recebe referência — o 1º bloco do texto —, e os blocos seguintes continuam
+    # a mesma voz; sem isso, cada bloco criava outra pessoa
+    ref = o.get('referencia') or {}
+    if modo == 'clonar' or ref.get('audio'):
         args['ref_audio'] = ref.get('audio')
         if (ref.get('texto') or '').strip():
             args['ref_text'] = ref['texto']

@@ -14,15 +14,13 @@ const e = require('../../src/estudio-de-voz');
 
 module.exports = [
   {
-    nome: 'estúdio de voz: parágrafos viram partes, parágrafo longo quebra nas frases; números e siglas por extenso em português, marcas do OmniVoice intactas; inglês fica como está',
+    nome: 'estúdio de voz: números e siglas por extenso em português, marcas do OmniVoice intactas; inglês fica como está',
     tipo: 'unidade',
     executar() {
       const longo = `${'Esta é uma frase de teste com algumas palavras. '.repeat(12)}Fim.`;
-      const partes = e.dividirTexto(`Primeiro parágrafo.\n\nSegundo, com **negrito**.\n\n${longo}`);
       const pt = e.prepararParte('A RTX 5070 Ti custa R$ 6.499 [laughter] hoje.', { idioma: 'portuguese' });
       return [
-        partes.length >= 4 && partes[0] === 'Primeiro parágrafo.' || JSON.stringify(partes.slice(0, 3)),
-        partes.every((p) => p.length <= 420) || 'parte longa demais',
+        e.prepararParte('O reator RBMK-1000, em ABRIL DE 1986.', { idioma: 'portuguese' }) === 'O reator RBMK mil, em ABRIL DE mil novecentos e oitenta e seis.' || e.prepararParte('O reator RBMK-1000, em ABRIL DE 1986.', { idioma: 'portuguese' }),
         /seis mil quatrocentos e noventa e nove reais/.test(pt) && /cinquenta setenta/.test(pt) && /\[laughter\]/.test(pt) || pt,
         e.prepararParte('Segundo, com **negrito**.', { idioma: 'portuguese' }) === 'Segundo, com negrito.' || 'markdown',
         e.prepararParte('It costs 300 dollars.', { idioma: 'english' }) === 'It costs 300 dollars.' || 'inglês mexido',
@@ -139,6 +137,109 @@ module.exports = [
         /botaoDeAudio\?\.\(t\.resposta/.test(r('app-eventos.js')) && /botaoDeAudio\?\.\(corpo, m\.content/.test(r('app-historico.js')) && /botaoDeAudio\?\.\(chat\.alvo/.test(r('app-abas.js')) || 'o botão nas três telas',
         /daResposta/.test(fs.readFileSync(require('path').join(__dirname, '../../electron/main.js'), 'utf8')) || 'o processo principal limpa o texto',
       ];
+    },
+  },
+  {
+    nome: 'A voz fixa (13/12, Davi: "sim, fixe a voz"): a voz descrita nasce uma vez e é a mesma em todos os textos; sortear troca a pessoa, a anterior volta; o áudio guardado é o da pessoa certa; se o sorteio falha, nada muda',
+    tipo: 'unidade',
+    async executar() {
+      const fs = require('fs');
+      const path = require('path');
+      const { EstudioDeVoz } = require('../../src/estudio-de-voz');
+      const pasta = fs.mkdtempSync(path.join(require('os').tmpdir(), 'augpt-vozfixa-'));
+      try {
+        const e = new EstudioDeVoz(pasta, {});
+        let n = 0;
+        let quebrar = false;
+        const imitou = [];
+        e.falas = async (o) => {
+          if (quebrar) throw new Error('fechou');
+          imitou.push(Boolean(o.continuaDe));
+          const tmp = fs.mkdtempSync(path.join(pasta, 'tmp-'));
+          const arquivo = path.join(tmp, 'a.wav');
+          fs.writeFileSync(arquivo, `voz ${(n += 1)}`);
+          return { tmp, taxa: 24000, partes: [{ arquivo, segundos: 6 }] };
+        };
+        const o = { motor: 'omni', modo: 'descrita', instrucao: 'male, low pitch', idioma: 'portuguese', texto: 'Um texto.' };
+        const lida = async (x = o) => fs.readFileSync((await e.vozFixa(x)).audio, 'utf8');
+        const brilho = (hz) => require('../../src/estudio-de-voz').brilhoDaVoz(Buffer.concat([Buffer.alloc(44), Buffer.from(Int16Array.from({ length: 24000 }, (_, i) => 9000 * Math.sin((2 * Math.PI * hz * i) / 24000)).buffer)]));
+        // um tom que sobe `st` semitons em 2 s, a partir de 110 Hz
+        const melodia = (st) => {
+          let fase = 0;
+          return require('../../src/estudio-de-voz').melodiaDaVoz(Buffer.concat([Buffer.alloc(44), Buffer.from(Int16Array.from({ length: 48000 }, (_, i) => 9000 * Math.sin((fase += (2 * Math.PI * 110 * 2 ** ((st * i) / 48000 / 12)) / 24000))).buffer)]));
+        };
+        const semVoz = e.chave(o);
+        const a = await lida();
+        const chaveA = e.chave(o);
+        const deNovo = await lida({ ...o, texto: 'Outro texto.', idioma: 'auto', velocidadeDoModelo: 1.3 });
+        const outra = await lida({ ...o, instrucao: 'female' });
+        imitou.length = 0;
+        await e.vozFixa({ ...o, idioma: 'english' });
+        const ingles = imitou.every(Boolean);
+        const estado = await e.sortearVoz(o);
+        const b = await lida();
+        const chaveB = e.chave(o);
+        quebrar = true;
+        const falhou = await e.sortearVoz(o).then(() => false, () => true);
+        const depois = await lida();
+        quebrar = false;
+        e.voltarVoz(o);
+        const voltou = await lida();
+        return [
+          (brilho(1000) < -25 && Math.abs(brilho(9000)) < 1) || `brilho: ${brilho(1000)} / ${brilho(9000)}`,
+          Math.abs(melodia(12) - 9.6) < 1 && melodia(0) < 0.3 || `melodia: ${melodia(12)} / ${melodia(0)}`,
+          (a === deNovo && a !== outra) || `${a} / ${deNovo} / ${outra}`,
+          ingles || 'a mesma pessoa em inglês imita a voz em português',
+          (b !== a && estado.anterior === true) || `sorteou ${b}`,
+          (falhou && depois === b) || 'o sorteio que falha não perde a voz',
+          (voltou === a && e.chave(o) === chaveA) || `voltou ${voltou}`,
+          new Set([semVoz, chaveA, chaveB]).size === 3 || 'a chave muda com a pessoa',
+          (await e.vozFixa({ modo: 'clonar' })) === null && (await e.vozFixa({ motor: 'qwen', modo: 'pronta' })) === null || 'clonada e pronta já são fixas',
+          !fs.readdirSync(pasta).some((x) => x.startsWith('tmp-')) || 'sobrou pasta temporária',
+        ];
+      } finally {
+        fs.rmSync(pasta, { recursive: true, force: true });
+      }
+    },
+  },
+  {
+    nome: 'Supertonic no Estúdio (13/12, Davi: "o supertonic melhorou muito… faz o ajuste no supertonic"): a pausa do ponto fica, a do meio da frase encolhe (a do chat não muda); sem placa e sem Python; cancelar para; chinês avisa',
+    tipo: 'unidade',
+    async executar() {
+      const fs = require('fs');
+      const path = require('path');
+      const { EstudioDeVoz } = require('../../src/estudio-de-voz');
+      const { apararPausas, TAXA } = require('../../src/fala/voz');
+      // fala 0,5 s, para 0,3 (meio), fala, para 0,5 (ponto), fala
+      const som = (seg, alto) => Array.from({ length: TAXA * seg }, (_, i) => (alto ? 0.5 * Math.sin(i / 20) : 0));
+      const pcm = Float32Array.from([...som(0.5, 1), ...som(0.3, 0), ...som(0.5, 1), ...som(0.5, 0), ...som(0.5, 1)]);
+      const dura = (o) => apararPausas(pcm, TAXA, { depois: 0, ...o }).length / TAXA;
+      const pasta = fs.mkdtempSync(path.join(require('os').tmpdir(), 'augpt-leve-'));
+      try {
+        let placa = false;
+        const pedidos = [];
+        const voz = { instalada: () => true, liberar: async () => {}, sintetizar: async (texto, o) => (pedidos.push({ texto, ...o }), new Float32Array(TAXA / 2).fill(0.1)) };
+        const e = new EstudioDeVoz(pasta, { voz, liberarPlaca: async () => (placa = true) });
+        const o = { motor: 'supertonic', modo: 'pronta', voz: 'F1', idioma: 'auto', velocidadeDoModelo: 1.1, pausaMaxima: 0 };
+        const r = await e.falas(o, ['Uma frase de teste em português.', 'E outra frase, para completar.']);
+        const ok = r.taxa === TAXA && r.partes.length === 2 && Math.abs(r.partes[0].segundos - 0.5) < 0.01 && fs.readFileSync(r.partes[1].arquivo).length === 44 + TAXA;
+        const chines = await e.falas({ ...o, idioma: 'chinese' }, ['x']).then(() => '', (err) => err.message);
+        voz.sintetizar = async () => (e.cancelar(), new Float32Array(10));
+        const parou = await e.falas(o, ['a', 'b']).then(() => '', (err) => err.message);
+        clearTimeout(e.vozOciosa);
+        return [
+          Math.abs(dura({ maxima: 0.3, meio: 0.1, frases: 1 }) - 1.9) < 0.07 || `narração: ${dura({ maxima: 0.3, meio: 0.1, frases: 1 })}`,
+          Math.abs(dura({}) - 1.9) < 0.07 || `chat: ${dura({})}`,
+          Math.abs(dura({ maxima: 0.3, meio: 0.1, frases: 0 }) - 1.7) < 0.07 || 'sem ponto, as duas encolhem',
+          (ok && !placa) || 'WAV de 44,1 kHz, sem tirar o modelo do chat da placa',
+          (pedidos[0].voz === 'F1' && pedidos[0].idioma === 'pt' && pedidos[0].velocidade === 1.1 && pedidos[0].fluida) || JSON.stringify(pedidos[0]),
+          /não fala chinês/.test(chines) || chines,
+          parou === 'interrompida' || `cancelar: ${parou}`,
+          e.atual === null || 'a vez ficou presa',
+        ];
+      } finally {
+        fs.rmSync(pasta, { recursive: true, force: true });
+      }
     },
   },
 ];

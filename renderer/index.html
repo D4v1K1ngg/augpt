@@ -579,74 +579,115 @@
             <b>Editor IA</b>
             <span>Junte vários vídeos e músicas: a IA vê e ouve tudo, descobre o tema e propõe como montar o vídeo.</span>
           </button>
+          <button type="button" class="studio-recurso" data-abrir="editor" id="siNarrar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="10" rx="2"/><path d="M4 19h1M8 17.5v3M12 16.5v5M16 17.5v3M19.5 19h1"/></svg>
+            <b>Narrar um vídeo</b>
+            <span>Para vídeos sem som: a IA lê as frases da imagem ou escreve o roteiro, e a voz que você escolher narra.</span>
+          </button>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Editor IA (11/12, renderer/editor-ia.js): fase 1 = o projeto e a análise; fase 2 = o plano na linha do tempo, a
-       conversa com o editor dentro da tela de edição (Davi: "daria um aspecto mais profissional") e a exportação -->
+  <!-- Editor IA (renderer/editor-ia.js). 12/12 (Davi, sobre o print com as áreas numeradas): o player ocupa o lugar da
+       conversa; a conversa virou o cartão "IA" no canto da linha do tempo; a mídia ganhou abas (efeitos, transições,
+       textos e o trecho escolhido) e miniaturas; a mídia, o player e a linha do tempo mudam de tamanho pelos divisores;
+       os ajustes de exportação ficam ao lado de "Aprovar e exportar"; a linha do tempo tem a barra de edição à mão -->
   <section class="pagina editor-pagina" id="viewEditorIA" hidden>
-    <div class="editor">
+    <div class="editor" id="edTela">
       <header class="editor-topo">
         <div class="editor-titulo">
           <button type="button" class="studio-voltar" data-abrir="studioia">← Studio IA</button>
           <h1>Editor IA</h1>
-          <span class="studio-arquivo" id="edTitulo">Nenhum plano ainda</span>
+          <span class="studio-arquivo" id="edTitulo">Nenhuma edição ainda</span>
         </div>
+        <div class="ed-situacao"><span id="edStatus" role="status"></span><button class="btn-secundario" id="edParar" hidden>Parar</button></div>
         <div class="linha-botoes">
-          <span class="ed-acabamento" id="edAcabamento"></span>
           <button class="btn-secundario" id="edMostrar" hidden>Mostrar o arquivo</button>
+          <div class="ed-exp">
+            <button class="btn-secundario" id="edExpBotao" aria-haspopup="true" aria-expanded="false" disabled title="Formato, resolução, qualidade e onde salvar"><span id="edExpResumo">Exportação</span> ▾</button>
+            <div class="ed-exp-painel" id="edExpPainel" hidden></div>
+          </div>
           <button class="btn-primario" id="edExportar" disabled>Aprovar e exportar</button>
         </div>
       </header>
       <div class="editor-meio">
-        <aside class="editor-midia" aria-label="Mídia do projeto">
-          <div class="editor-cabeca">
-            <h3>Mídia</h3>
+        <aside class="editor-midia" aria-label="Mídia e biblioteca">
+          <div class="ed-abas" role="tablist" aria-label="Mídia e biblioteca">
+            <button type="button" role="tab" data-ed-aba="midia" aria-selected="true">Mídia</button>
+            <button type="button" role="tab" data-ed-aba="efeitos" aria-selected="false">Efeitos</button>
+            <button type="button" role="tab" data-ed-aba="transicoes" aria-selected="false">Transições</button>
+            <button type="button" role="tab" data-ed-aba="textos" aria-selected="false">Textos</button>
+            <button type="button" role="tab" data-ed-aba="trecho" aria-selected="false">Trecho</button>
+          </div>
+          <div class="ed-painel" data-ed-painel="midia">
             <div class="linha-botoes">
               <button class="btn-secundario" id="edAdicionar">Adicionar…</button>
-              <button class="btn-primario" id="edAnalisar" disabled>Analisar</button>
+              <button class="btn-primario" id="edAnalisar" disabled title="A IA vê, ouve e propõe caminhos. Não corta nada.">Analisar</button>
+              <select id="edFiltro" aria-label="Mostrar"><option value="">Tudo</option><option value="video">Vídeos</option><option value="audio">Áudios</option></select>
             </div>
+            <ul class="editor-lista" id="edLista"></ul>
+            <div class="ed-dublagem" id="edDublagem" hidden>
+              <label>Dublar em <select id="edDubIdioma"></select></label>
+              <label>Voz <select id="edDubVoz"></select></label>
+            </div>
+            <p class="dica" id="edAvisoVisao" hidden>Sem o Qwen3-VL 8B, a IA não vê as imagens dos vídeos: só ouve as falas e mede o som. Instale em Ajustes → Componentes → Ver vídeos.</p>
+            <div class="linha-botoes"><button class="btn-link" id="edLimpar">Começar outro projeto</button></div>
           </div>
-          <ul class="editor-lista" id="edLista"></ul>
-          <div class="ed-dublagem" id="edDublagem" hidden>
-            <label>Dublar em <select id="edDubIdioma"></select></label>
-            <label>Voz <select id="edDubVoz"></select></label>
+          <div class="ed-painel" data-ed-painel="efeitos" hidden>
+            <label class="ed-campo">Cor do vídeo inteiro <select id="edCor"></select></label>
+            <p class="dica" id="edEfeitoAlvo"></p>
+            <div id="edEfeitos"></div>
           </div>
-          <p class="dica" id="edAvisoVisao" hidden>Sem o Qwen3-VL 8B, a IA não vê as imagens dos vídeos: só ouve as falas e mede o som. Instale em Ajustes → Componentes → Ver vídeos.</p>
-          <div class="linha-botoes">
-            <button class="btn-secundario" id="edParar" hidden>Parar</button>
-            <button class="btn-secundario" id="edLimpar">Começar outro projeto</button>
+          <div class="ed-painel" data-ed-painel="transicoes" hidden>
+            <p class="dica">Clique para usar na entrada do trecho escolhido, ou arraste até ele. Sem trecho escolhido, vale para todas as emendas.</p>
+            <div class="ed-cartoes" id="edTransicoes"></div>
+          </div>
+          <div class="ed-painel" data-ed-painel="textos" hidden>
+            <p class="dica">O texto entra onde está a agulha da linha do tempo, por 4 segundos.</p>
+            <div class="ed-cartoes" id="edTextos"></div>
+            <button class="btn-secundario" id="edLegendar">Legendas automáticas das falas</button>
+          </div>
+          <div class="ed-painel" data-ed-painel="trecho" hidden>
+            <div class="editor-inspetor" id="edInspetor"></div>
           </div>
         </aside>
+        <div class="ed-divisor vertical" id="edDivisorMidia" role="separator" aria-orientation="vertical" tabindex="0" title="Arraste para mudar o tamanho; dois cliques voltam ao padrão"></div>
         <div class="editor-previa">
           <video id="edVideo" controls preload="metadata" hidden></video>
           <div class="editor-previa-vazia" id="edPreviaVazia">
-            <b>Adicione os vídeos e as músicas, analise e converse com o editor</b>
-            <span>Clique em <b>A IA cria</b> para ela montar sozinha, ou diga o que você quer. O plano aparece na linha do tempo para você aprovar ou mudar.</span>
+            <b>Adicione ou arraste os seus vídeos e músicas para cá</b>
+            <span>Edite à mão na linha do tempo, ou clique em <b>Analisar</b>: a IA vê o material e propõe caminhos, sem cortar nada. Só <b>A IA cria</b>, no cartão IA, monta o vídeo sozinha.</span>
           </div>
           <p class="editor-previa-rotulo" id="edPreviaRotulo"></p>
           <p class="editor-previa-estado" id="edPreviaEstado"></p>
         </div>
-        <aside class="editor-chat" aria-label="Conversa com o editor">
-          <h3>Conversa com o editor</h3>
+      </div>
+      <div class="ed-divisor horizontal" id="edDivisorLinha" role="separator" aria-orientation="horizontal" tabindex="0" title="Arraste para mudar o tamanho; dois cliques voltam ao padrão"></div>
+      <section class="editor-linha" aria-label="Linha do tempo">
+        <div class="editor-linha-topo">
+          <h3>Linha do tempo</h3>
+          <div class="ed-ferramentas" id="edFerramentas" role="toolbar" aria-label="Edição à mão"></div>
+          <span class="dica" id="edDuracao"></span>
+          <label class="ed-zoom" title="Aproximar a linha do tempo (Ctrl + roda do mouse)">Zoom <input type="range" id="edZoom" min="1" max="16" step="0.5" value="1" /></label>
+        </div>
+        <div class="editor-trilhas" id="edTrilhas"></div>
+      </section>
+      <div class="ed-ia" id="edIa">
+        <button type="button" class="ed-ia-cartao" id="edIaAbrir" aria-expanded="false"><span class="ed-ia-marca">✦</span><span><b>IA</b><small id="edIaResumo">Peça uma edição</small></span></button>
+        <aside class="editor-chat" id="edIaPainel" aria-label="Conversa com o editor" hidden>
+          <div class="ed-ia-topo"><b>✦ IA do editor</b><button type="button" class="btn-link" id="edIaFechar" title="Diminuir (Esc)" aria-label="Diminuir">—</button></div>
           <div class="editor-conversa" id="edConversa"></div>
           <div class="editor-pedido">
-            <textarea id="edPedido" rows="3" placeholder="O que você quer? Ex.: um vídeo de 1 minuto com os melhores momentos, música calma por baixo"></textarea>
+            <ul class="ed-citar" id="edCitar" role="listbox" aria-label="Arquivos do projeto" hidden></ul>
+            <textarea id="edPedido" rows="3" placeholder="O que você quer mudar? Digite / para citar um arquivo"></textarea>
             <div class="linha-botoes">
-              <button class="btn-secundario" id="edAuto" disabled title="A IA decide tudo sozinha: tema, trechos, música e volumes">✨ A IA cria</button>
+              <button class="btn-secundario" id="edAuto" disabled title="A IA decide tudo sozinha: corta, escolhe os trechos, a música e os volumes">✨ A IA cria</button>
               <button class="btn-primario" id="edEnviar" disabled>Enviar</button>
             </div>
           </div>
-          <p class="dica" id="edStatus"></p>
         </aside>
       </div>
-      <section class="editor-linha" aria-label="Linha do tempo">
-        <div class="editor-linha-topo"><h3>Linha do tempo</h3><span class="dica" id="edDuracao"></span><span class="dica ed-dica-mao">Arraste um trecho para mudar de lugar; puxe as bordas para aparar.</span></div>
-        <div class="editor-trilhas" id="edTrilhas"></div>
-        <div class="editor-inspetor" id="edInspetor" hidden></div>
-      </section>
     </div>
   </section>
 
@@ -686,6 +727,14 @@
             <li class="estudio-passo">
               <h2><span class="estudio-n">2</span> Escolha a voz</h2>
               <div class="estudio-vozes" id="estudioVozes" role="radiogroup" aria-label="Voz"></div>
+              <div class="estudio-linha" id="estudioVozFixa" hidden>
+                <span class="dica" id="estudioVozFixaTexto" aria-live="polite"></span>
+                <span class="estudio-linha-dir">
+                  <button type="button" class="btn-link" id="estudioVozFixaOuvir">▶ Ouvir</button>
+                  <button type="button" class="btn-link" id="estudioVozFixaSortear">Sortear outra</button>
+                  <button type="button" class="btn-link" id="estudioVozFixaVoltar">Voltar à anterior</button>
+                </span>
+              </div>
               <div class="estudio-voz-opcoes">
                 <label>Idioma da fala <select id="estudioIdioma"></select></label>
                 <label class="estudio-sim"><input type="checkbox" id="estudioUsarNoChat" /> Usar esta voz também no 🔊 das respostas do chat</label>
@@ -929,6 +978,29 @@
       </div>
     </div>
   </section>
+
+  <!-- Narrar um vídeo (12/12): o roteiro editável antes da voz; renderer/editor-ia.js -->
+  <dialog id="dlgNarrar">
+    <div class="dialogo nar-dialogo">
+      <h2>Narrar um vídeo</h2>
+      <div class="nar-opcoes">
+        <label>Vídeo <span><select id="narVideo"></select> <button type="button" class="btn-secundario" id="narEscolher">Escolher…</button></span></label>
+        <label>Voz <select id="narVoz"></select></label>
+        <label>Quando a frase não cabe <select id="narEspera"><option value="1">O vídeo espera a voz</option><option value="">A voz acelera</option></select></label>
+      </div>
+      <p class="dica" id="narSituacao" role="status"></p>
+      <ol class="nar-falas" id="narFalas"></ol>
+      <button type="button" class="btn-link" id="narMais">＋ Adicionar frase</button>
+      <div class="nar-ia">
+        <textarea id="narPedido" rows="2" aria-label="Do que é o vídeo e que tom você quer" placeholder="Do que é o vídeo e que tom você quer (opcional)"></textarea>
+        <button type="button" class="btn-secundario" id="narIA">Escrever com a IA</button>
+      </div>
+      <footer>
+        <button type="button" class="btn-secundario" id="narFechar">Fechar</button>
+        <button type="button" class="btn-primario" id="narGravar" disabled>Gravar narração</button>
+      </footer>
+    </div>
+  </dialog>
 
   <dialog id="dlgEstudioVoz">
     <div class="dialogo">

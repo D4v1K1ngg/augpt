@@ -98,6 +98,16 @@ const MOTORES = {
       { chave: 'soTimbre', rotulo: 'Clonar só o timbre (sem o texto do áudio)', tipo: 'sim', padrao: false, avancado: true },
     ],
   },
+  // 13/12 (Davi: "o supertonic melhorou muito… faz o ajuste no supertonic"): a voz que já fala no chat, agora também nas
+  // narrações. O OmniVoice não permite uso comercial (CC-BY-NC); a licença deste (OpenRAIL-M) permite, com regras de uso
+  supertonic: {
+    nome: 'Supertonic',
+    resumo: 'O mais leve: roda no processador (~5× o tempo real), sem usar a placa de vídeo. 4 vozes prontas. A licença permite uso comercial, com regras de uso.',
+    gb: 0.5,
+    modos: [['pronta', 'Voz pronta']],
+    vozes: [['M1', 'Masculina — narração'], ['M5', 'Masculina 2 — narração'], ['F1', 'Feminina — narração'], ['F5', 'Feminina 2 — narração']],
+    parametros: [{ chave: 'velocidadeDoModelo', rotulo: 'Ritmo da fala (do modelo)', min: 0.8, max: 1.3, passo: 0.05, padrao: 1, ajuda: 'O próprio modelo fala mais rápido ou mais devagar.' }],
+  },
 };
 
 /** Ajustes do ffmpeg, iguais para os dois motores. */
@@ -120,6 +130,16 @@ const ACABAMENTO = [
  * ritmo e a limpeza passam a ser os do modelo. Medido com a gravação do Davi (frase dramática, 29% de pausa): o mesmo
  * texto foi de 44 s com 13,3 s de silêncio para 36 s com 5,6 s.
  */
+// a frase que cria a voz fixa (13/12). A amostra manda no som de tudo o que vem depois: de 4 frases medidas em 4 vozes,
+// esta deu o brilho mais estável e a fala mais melodiosa (uma outra deixava a "Personalizada" abafada, −31 dB de agudos)
+const FRASE_DA_VOZ = {
+  pt: 'Olá! Hoje eu vou contar uma história que mudou o mundo, e que pouca gente conhece de verdade.',
+  en: 'Hello! Today I am going to tell you a story that changed the world, and that few people really know.',
+  es: '¡Hola! Hoy voy a contar una historia que cambió el mundo, y que poca gente conoce de verdad.',
+  fr: "Bonjour ! Aujourd'hui, je vais raconter une histoire qui a changé le monde, et que peu de gens connaissent vraiment.",
+  de: 'Hallo! Heute erzähle ich eine Geschichte, die die Welt verändert hat und die nur wenige wirklich kennen.',
+  it: 'Ciao! Oggi vi racconto una storia che ha cambiato il mondo, e che poche persone conoscono davvero.',
+};
 const FRASE_DA_ANCORA = {
   pt: 'Olá! Eu sou o narrador deste vídeo. Vou contar tudo com calma, clareza e boa entonação, do começo ao fim.',
   en: 'Hello! I am the narrator of this video. I will tell you everything calmly, clearly and with good intonation, from start to finish.',
@@ -153,29 +173,8 @@ async function pronunciasDoTexto(o = {}, llm = {}) {
  * Davi achou a voz clonada "artificial, de robô" — o eco passava pela parte inteira e colore o timbre.)
  */
 const SOLTAR_DA_FALA = 'areverse,afade=t=in:d=0.12:curve=qsin,areverse,apad=pad_dur=0.25';
-const SOLTAR_SEGUNDOS = 0.25;
-const FORMATOS = { mp3: ['-c:a', 'libmp3lame', '-b:a', '192k'], wav: ['-c:a', 'pcm_s16le'], ogg: ['-c:a', 'libvorbis', '-q:a', '6'], flac: ['-c:a', 'flac'], m4a: ['-c:a', 'aac', '-b:a', '192k'] };
-
-/** Parágrafos; o que passar de ~`maximo` caracteres quebra nas frases (o modelo desanda em texto muito longo). */
-function dividirTexto(texto, maximo = 420) {
-  const partes = [];
-  for (const par of String(texto || '').replace(/\r/g, '').split(/\n\s*\n|\n(?=\s*[-•*]\s)/).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
-    if (par.length <= maximo) {
-      partes.push(par);
-      continue;
-    }
-    let atual = '';
-    for (const frase of par.match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g) || [par]) {
-      if (atual && (atual + frase).length > maximo) {
-        partes.push(atual.trim());
-        atual = '';
-      }
-      atual += frase;
-    }
-    if (atual.trim()) partes.push(atual.trim());
-  }
-  return partes;
-}
+// aac_coder fast (12/12): o padrão do ffmpeg de 30/10 entra em laço infinito com fala mono a 192k (a dublagem parava para sempre)
+const FORMATOS = { mp3: ['-c:a', 'libmp3lame', '-b:a', '192k'], wav: ['-c:a', 'pcm_s16le'], ogg: ['-c:a', 'libvorbis', '-q:a', '6'], flac: ['-c:a', 'flac'], m4a: ['-c:a', 'aac', '-aac_coder', 'fast', '-b:a', '192k'] };
 
 /** O texto como o motor deve ler: sem markdown e, em português, números e siglas por extenso (como o Kokoro). */
 function prepararParte(parte, { porExtenso: extenso = true, idioma = 'auto' } = {}) {
@@ -195,12 +194,12 @@ const tempoSrt = (s) => {
 
 /**
  * Legenda pelas durações reais de cada parte (sem precisar do Whisper): dentro da parte, as frases dividem o
- * tempo pelo tamanho. `velocidade` do acabamento encurta tudo na mesma proporção.
+ * tempo pelo tamanho. A parte pode trazer a própria `pausa` depois dela. `velocidade` do acabamento encurta tudo na mesma proporção.
  */
 function legenda(partes, { pausa = 0.4, velocidade = 1 } = {}) {
   const linhas = [];
   let t = 0;
-  for (const { texto, segundos } of partes) {
+  for (const { texto, segundos, pausa: depois = pausa } of partes) {
     const frases = (texto.match(/[^.!?…]+[.!?…]+["')\]]*|[^.!?…]+$/g) || [texto]).map((f) => f.trim()).filter(Boolean);
     const total = frases.reduce((s, f) => s + f.length, 0) || 1;
     const dur = segundos / velocidade;
@@ -210,7 +209,7 @@ function legenda(partes, { pausa = 0.4, velocidade = 1 } = {}) {
       linhas.push(`${linhas.length + 1}\n${tempoSrt(ini)} --> ${tempoSrt(fim)}\n${f}\n`);
       ini = fim;
     }
-    t += dur + pausa / velocidade;
+    t += dur + depois / velocidade;
   }
   return linhas.join('\n');
 }
@@ -277,6 +276,61 @@ function avaliarReferencia(buf, texto = '') {
   return { segundos, pausas: Math.round(pausas * 100) / 100, ritmo, avisos };
 }
 
+/** Quanto da voz está acima de 6 kHz, em dB (WAV 16 bits mono de 24 kHz): −20 é clara, −30 abafada, −12 chiada. */
+function brilhoDaVoz(wav) {
+  const a = new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + 44 + ((wav.length - 44) & ~1)));
+  // passa-altas em 6 kHz (um quarto da taxa: cos = 0), duas vezes
+  const ganho = 0.5 / (1 + Math.SQRT1_2);
+  const volta = (1 - Math.SQRT1_2) / (1 + Math.SQRT1_2);
+  let x = Float64Array.from(a);
+  const energia = (v) => v.reduce((n, q) => n + q * q, 0);
+  const total = energia(x);
+  for (let vez = 0; vez < 2; vez += 1) {
+    const y = new Float64Array(x.length);
+    for (let i = 0; i < x.length; i += 1) y[i] = ganho * (x[i] - 2 * (x[i - 1] || 0) + (x[i - 2] || 0)) - volta * (y[i - 2] || 0);
+    x = y;
+  }
+  return 10 * Math.log10((energia(x) + 1e-9) / (total + 1e-9));
+}
+
+/** O quanto o tom sobe e desce na fala, em semitons (do 10% ao 90%): 4 é monótona, 7 é viva. Mesmo WAV de brilhoDaVoz. */
+function melodiaDaVoz(wav) {
+  const todas = new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + 44 + ((wav.length - 44) & ~1)));
+  const a = Float64Array.from({ length: todas.length >> 2 }, (_, i) => (todas[4 * i] + todas[4 * i + 1] + todas[4 * i + 2] + todas[4 * i + 3]) / 4); // 6 kHz
+  const JANELA = 240; // 40 ms
+  const tons = [];
+  for (let de = 0; de + JANELA + 101 < a.length; de += 120) {
+    const r = [];
+    for (let atraso = 13; atraso <= 101; atraso += 1) {
+      let xy = 0;
+      let xx = 1;
+      let yy = 1;
+      for (let i = de; i < de + JANELA; i += 1) ((xy += a[i] * a[i + atraso]), (xx += a[i] ** 2), (yy += a[i + atraso] ** 2));
+      r.push(xy / Math.sqrt(xx * yy));
+    }
+    const maior = Math.max(...r);
+    if (maior < 0.8) continue; // sem voz (silêncio, s, f)
+    // o primeiro pico quase tão alto quanto o maior: o maior pode ser o dobro do período
+    const k = r.findIndex((v, i) => i && i < r.length - 1 && v >= maior * 0.93 && v >= r[i - 1] && v >= r[i + 1]);
+    if (k < 0) continue;
+    const curva = r[k - 1] - 2 * r[k] + r[k + 1];
+    tons.push(12 * Math.log2(6000 / (13 + k + (curva ? (r[k - 1] - r[k + 1]) / (2 * curva) : 0))));
+  }
+  tons.sort((x, y) => x - y);
+  const meio = tons[tons.length >> 1];
+  const certos = tons.filter((x) => Math.abs(x - meio) < 8); // o resto é oitava lida errado
+  return certos.length < 10 ? 0 : certos[Math.floor(certos.length * 0.9)] - certos[Math.floor(certos.length * 0.1)];
+}
+
+/** Int16Array mono → WAV. */
+function wavDe(amostras, taxa) {
+  const cab = Buffer.alloc(44);
+  cab.write('RIFF', 0); cab.writeUInt32LE(36 + amostras.byteLength, 4); cab.write('WAVE', 8); cab.write('fmt ', 12);
+  cab.writeUInt32LE(16, 16); cab.writeUInt16LE(1, 20); cab.writeUInt16LE(1, 22); cab.writeUInt32LE(taxa, 24);
+  cab.writeUInt32LE(taxa * 2, 28); cab.writeUInt16LE(2, 32); cab.writeUInt16LE(16, 34); cab.write('data', 36); cab.writeUInt32LE(amostras.byteLength, 40);
+  return Buffer.concat([cab, Buffer.from(amostras.buffer, amostras.byteOffset, amostras.byteLength)]);
+}
+
 /**
  * Encurta as pausas de um WAV PCM 16 bits mono (o que o servidor.py grava): mede o volume em janelas de 20 ms; o que
  * fica 22 dB abaixo da fala (o nível de 90% das janelas) por mais de `maxima` segundos vira `maxima` (metade de
@@ -336,11 +390,7 @@ function encurtarPausas(buf, { maxima = 0.3, abaixoDb = 22, ponta = 0.03 } = {})
     }
     o += b - a;
   }
-  const cab = Buffer.alloc(44);
-  cab.write('RIFF', 0); cab.writeUInt32LE(36 + total * 2, 4); cab.write('WAVE', 8); cab.write('fmt ', 12);
-  cab.writeUInt32LE(16, 16); cab.writeUInt16LE(1, 20); cab.writeUInt16LE(1, 22); cab.writeUInt32LE(taxa, 24);
-  cab.writeUInt32LE(taxa * 2, 28); cab.writeUInt16LE(2, 32); cab.writeUInt16LE(16, 34); cab.write('data', 36); cab.writeUInt32LE(total * 2, 40);
-  return { wav: Buffer.concat([cab, Buffer.from(saida.buffer)]), segundos: total / taxa };
+  return { wav: wavDe(saida, taxa), segundos: total / taxa };
 }
 
 const nomeDeArquivo = (t) => String(t || 'narracao').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'narracao';
@@ -353,6 +403,8 @@ const nomeDeArquivo = (t) => String(t || 'narracao').normalize('NFD').replace(/\
 const FORA_DA_CHAVE = new Set(['destino', 'legenda', 'daResposta', 'doChat', 'novo', 'titulo', 'nomeDaVoz', 'pronuncias']);
 function chaveDoPedido(o = {}) {
   const pares = Object.keys(o).filter((k) => !FORA_DA_CHAVE.has(k) && o[k] !== undefined).sort().map((k) => [k, o[k]]);
+  // com mais de um parágrafo, o áudio de antes de 13/12 tinha várias vozes (ou paradinhas): o mesmo pedido gera de novo
+  if (/\n/.test(String(o.texto || '').trim())) pares.push(['leitura', 3]);
   return crypto.createHash('sha1').update(JSON.stringify(pares)).digest('hex').slice(0, 20);
 }
 
@@ -360,20 +412,22 @@ function chaveDoPedido(o = {}) {
 function rotuloDaVoz(o = {}, vozes = []) {
   if (o.nomeDaVoz) return String(o.nomeDaVoz).slice(0, 60); // o nome do cartão que a pessoa escolheu ("Narradora")
   if (o.modo === 'clonar') return vozes.find((v) => v.id === o.vozSalva)?.nome || 'voz clonada';
-  if (o.modo === 'pronta') return String((MOTORES.qwen.vozes.find(([id]) => id === o.voz) || [o.voz, o.voz || 'voz pronta'])[1]).split(' — ')[0];
+  if (o.modo === 'pronta') return String(([...MOTORES.qwen.vozes, ...MOTORES.supertonic.vozes].find(([id]) => id === o.voz) || [o.voz, o.voz || 'voz pronta'])[1]).split(' — ')[0];
   if (o.modo === 'automatica') return 'voz automática';
   return String(o.instrucao || 'voz descrita').slice(0, 80);
 }
 
 class EstudioDeVoz {
-  constructor(pasta, { ffmpeg, buscar = (...a) => fetch(...a), baixarConferindo, extrairZip, transcrever = null, liberarPlaca = async () => {} } = {}) {
+  constructor(pasta, { ffmpeg, buscar = (...a) => fetch(...a), baixarConferindo, extrairZip, transcrever = null, whisper = () => null, liberarPlaca = async () => {}, voz = null } = {}) {
     this.pasta = pasta;
     this.ffmpeg = ffmpeg; // caminho do ffmpeg.exe (componente do AuGPT)
     this.buscar = buscar;
     this.baixarConferindo = baixarConferindo || require('../gerador-de-imagens').baixarConferindo;
     this.extrairZip = extrairZip || ((buffer, destino) => require('../searxng-runtime').extrairZipPara(buffer, destino));
     this.transcrever = transcrever;
+    this.whisper = whisper; // () => { exe, gpu, modelo }: confere se o modelo leu todas as frases
     this.liberarPlaca = liberarPlaca;
+    this.voz = voz; // o Supertonic (src/fala/voz.js), só do Estúdio: o do chat sai da memória sozinho
     this.processos = {};
     this.atual = null;
   }
@@ -383,6 +437,7 @@ class EstudioDeVoz {
   }
 
   instalado(motor) {
+    if (motor === 'supertonic') return Boolean(this.voz?.instalada());
     const sp = path.join(this.pasta, motor, 'Lib', 'site-packages');
     const pacote = motor === 'qwen' ? 'qwen_tts' : 'omnivoice';
     return fs.existsSync(this.python(motor)) && fs.existsSync(path.join(sp, pacote));
@@ -499,6 +554,10 @@ class EstudioDeVoz {
   /** Instala o motor (só no clique): o uv, um Python 3.11 só do estúdio, o PyTorch com CUDA e o pacote do motor. */
   async instalar(motor, { emitir = () => {} } = {}) {
     if (!MOTORES[motor]) throw new Error('motor desconhecido');
+    if (motor === 'supertonic') {
+      await this.voz.instalar({ emitir });
+      return this.estado();
+    }
     if (process.platform !== 'win32') throw new Error('o estúdio de voz, por enquanto, é só no Windows');
     await this.garantirUv({ emitir });
     const venv = path.join(this.pasta, motor);
@@ -552,13 +611,15 @@ class EstudioDeVoz {
       }
     });
     p.stderr.on('data', (d) => (estado.log = `${estado.log}${d}`.slice(-4000)));
-    p.on('close', () => {
+    const acabou = (err) => {
       estado.morto = true;
-      const motivo = new Error(`o ${MOTORES[motor].nome} fechou: ${estado.log.trim().split('\n').slice(-2).join(' ').slice(0, 300)}`);
+      const motivo = new Error(`o ${MOTORES[motor].nome} ${err instanceof Error ? 'não abriu' : 'fechou'}: ${err instanceof Error ? err.message : estado.log.trim().split('\n').slice(-2).join(' ').slice(0, 300)}`);
       estado.aoFalhar(motivo);
       for (const w of estado.espera.values()) w.falha(motivo);
       estado.espera.clear();
-    });
+    };
+    p.on('close', acabou);
+    p.on('error', acabou); // sem o Python no lugar, sem isto o erro derrubava o app
     this.processos[motor] = estado;
     return estado;
   }
@@ -610,77 +671,75 @@ class EstudioDeVoz {
     if (!this.instalado(motor)) throw new Error(`o ${MOTORES[motor].nome} não está instalado`);
     if (!this.ffmpeg || !fs.existsSync(this.ffmpeg)) throw new Error('o estúdio precisa do ffmpeg (Ajustes → Componentes)');
     // já está na biblioteca: o mesmo arquivo, sem gerar de novo
-    const chave = chaveDoPedido({ ...o, motor });
+    const chave = this.chave(o);
     if (!o.novo) {
       const ja = this.biblioteca().find((a) => a.chave === chave);
       if (ja) return { arquivo: ja.arquivo, legenda: ja.legenda ? ja.arquivo.replace(/\.[^.]+$/, '.srt') : null, segundos: ja.segundos, partes: 0, tempo: 0, motor, reaproveitado: true, titulo: ja.titulo };
     }
     if (this.atual) throw new Error('já tem uma narração sendo gerada');
+    const L = require('../dublagem/leitura');
+    // o que a voz não lê (link solto, marca do modelo) não entra na conferência
+    const lida = (t) => textoParaFalar(t, { semAviso: true, maximo: Infinity }).replace(/\[[a-z-]+\]/g, '').trim();
+    const frases = L.frasesDoTexto(o.texto).filter((f) => lida(f.texto));
+    if (!frases.length) throw new Error('escreva o texto da narração');
     const ancora = await this.ancoraSePrecisa(motor, o, { emitir });
-    // OmniVoice aguenta parágrafos longos (ele mesmo divide em trechos de ~15 s): menos emendas, entonação mais contínua
-    const textos = dividirTexto(o.texto, motor === 'omni' ? 900 : 420);
-    if (!textos.length) throw new Error('escreva o texto da narração');
-    this.atual = { motor };
+    const continuaDe = await this.vozFixa(o, { emitir });
+    const minha = (this.atual = { motor });
     const tmp = fs.mkdtempSync(path.join(this.pasta, 'tmp-'));
     try {
-      await this.liberarPlaca(motor);
-      let referencia = null;
-      if (o.modo === 'clonar' && o.referenciaFixa?.audio) {
-        referencia = { audio: o.referenciaFixa.audio, texto: o.referenciaFixa.texto }; // a voz âncora da dublagem
-      } else if (o.modo === 'clonar') {
-        const v = this.vozesSalvas().find((x) => x.id === o.vozSalva);
-        if (!v) throw new Error('escolha uma voz salva para clonar');
-        referencia = ancora || { audio: v.audio, texto: v.texto };
-      }
-      // a grafia falada dos nomes estrangeiros (o mapa vem de quem chama, pelo modelo do chat) vale só para a voz
-      const ditos = o.pronuncias && Object.keys(o.pronuncias).length ? require('../dublagem/diretor').aplicarPronuncia(textos, o.pronuncias) : textos;
-      const partes = ditos.map((t) => prepararParte(t, { porExtenso: o.porExtenso !== false, idioma: o.idioma }));
       const inicio = Date.now();
-      const r = await this.pedir(motor, { tipo: 'gerar', ...o, motor: undefined, texto: undefined, pronuncias: undefined, partes, referencia, saida: path.join(tmp, 'parte') }, (m) => emitir({ texto: m.progresso, parte: m.parte, de: m.de }));
+      // a grafia falada dos nomes estrangeiros (o mapa vem de quem chama, pelo modelo do chat) vale só para a voz
+      const ditos = o.pronuncias && Object.keys(o.pronuncias).length ? require('../dublagem/diretor').aplicarPronuncia(frases.map((f) => f.texto), o.pronuncias) : frases.map((f) => f.texto);
+      const falar = (...a) => {
+        if (this.atual !== minha) throw new Error('interrompida');
+        return this.falas(...a);
+      };
+      // a âncora da voz clonada foi escolhida pelo idioma do texto inteiro; os blocos usam a mesma
+      const opcoes = { ...o, motor, texto: undefined, pronuncias: undefined, ...(ancora ? { referenciaFixa: ancora } : {}), ...(continuaDe ? { continuaDe } : {}) };
+      const para = CODIGO_DO_IDIOMA[o.idioma] || require('../legendas').idiomaDoTexto(String(o.texto)) || 'pt';
+      const r = await L.lerRoteiro({ porParagrafo: true, frases: frases.map((f, i) => ({ dito: ditos[i], escrito: lida(f.texto), fimDeParagrafo: f.fimDeParagrafo })), opcoes, para, pasta: tmp }, { ffmpeg: this.ffmpeg, whisper: this.whisper(), falar: (a, b, c) => falar(a, b, { ...c, dentroDe: minha }), emitir });
+      if (this.atual !== minha) throw new Error('interrompida');
       emitir({ texto: 'Juntando as partes e aplicando o acabamento…' });
-      // pausas: as pontas de cada parte saem e a parada mais longa dentro da fala fica em `pausaMaxima`
-      const maxima = Number(o.pausaMaxima ?? 0.3);
-      if (maxima > 0) {
-        for (const p of r.partes) {
-          const novo = encurtarPausas(fs.readFileSync(p.arquivo), { maxima });
-          if (novo) (fs.writeFileSync(p.arquivo, novo.wav), (p.segundos = novo.segundos));
-        }
+      // um pedaço por parágrafo, com a pausa pedida entre eles; o bloco que parte um parágrafo no meio fica com a pausa de frase
+      const entre = Math.max(0, Number(o.pausa ?? 0.4));
+      const pedacos = [];
+      for (const b of r.blocos) {
+        let de = 0;
+        b.indices.forEach((i, k) => {
+          const ultima = k === b.indices.length - 1;
+          if (!ultima && !(b.cortes && frases[i].fimDeParagrafo)) return;
+          const som = L.aparar(b.amostras.subarray(b.cortes ? b.cortes[de] : 0, ultima ? b.amostras.length : b.cortes[k + 1]), r.taxa);
+          pedacos.push({ som, texto: b.indices.slice(de, k + 1).map((x) => frases[x].texto).join(' '), segundos: som.length / r.taxa, pausa: frases[i].fimDeParagrafo ? entre : Math.min(entre, 0.2) });
+          de = k + 1;
+        });
       }
-      // o fim de cada parte solta devagar, sem corte seco (a cauda ocupa o começo da pausa entre as partes)
-      for (const [i, p] of r.partes.entries()) {
-        const solto = path.join(tmp, `solta-${i}.wav`);
-        await this.ff(['-i', p.arquivo, '-af', SOLTAR_DA_FALA, solto]);
-        p.arquivo = solto;
-        p.segundos += SOLTAR_SEGUNDOS;
-      }
-      // junta com a pausa entre as partes (um arquivo de silêncio na taxa do modelo)
-      const silencio = path.join(tmp, 'silencio.wav');
-      const pausa = Math.max(0, Number(o.pausa ?? 0.4) - SOLTAR_SEGUNDOS);
-      if (pausa > 0) await this.ff(['-f', 'lavfi', '-i', `anullsrc=r=${r.taxa}:cl=mono`, '-t', String(pausa), silencio]);
-      const lista = path.join(tmp, 'lista.txt');
-      fs.writeFileSync(lista, r.partes.flatMap((p, i) => [`file '${p.arquivo.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`, ...(pausa > 0 && i < r.partes.length - 1 ? [`file '${silencio.replace(/\\/g, '/')}'`] : [])]).join('\n'));
+      pedacos.at(-1).pausa = 0;
+      const tudo = new Int16Array(pedacos.reduce((n, p) => n + p.som.length + Math.round(p.pausa * r.taxa), 0));
+      pedacos.reduce((em, p) => (tudo.set(p.som, em), em + p.som.length + Math.round(p.pausa * r.taxa)), 0);
+      const inteiro = path.join(tmp, 'inteiro.wav');
+      await L.gravarWav(this.ffmpeg, tudo, r.taxa, inteiro);
       const formato = FORMATOS[o.formato] ? o.formato : 'mp3';
       const pastaDestino = o.destino || path.join(this.pasta, 'narracoes');
       fs.mkdirSync(pastaDestino, { recursive: true });
-      const base = path.join(pastaDestino, `${nomeDeArquivo(textos[0])}-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`);
+      const base = path.join(pastaDestino, `${nomeDeArquivo(frases[0].texto)}-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`);
       const arquivo = `${base}.${formato}`;
       const af = filtros(o, r.taxa, { rubberband: await this.temRubberband() });
       // -ar: o loudnorm sobe a taxa para 192 kHz (arquivo 8× maior, e alguns players engasgam); volta para 48 kHz
-      await this.ff(['-f', 'concat', '-safe', '0', '-i', lista, ...(af ? ['-af', af] : []), '-ar', '48000', ...FORMATOS[formato], arquivo]);
+      await this.ff(['-i', inteiro, ...(af ? ['-af', af] : []), '-ar', '48000', ...FORMATOS[formato], arquivo]);
       const velocidade = Number(o.velocidade || 1);
-      const segundos = (r.partes.reduce((s, p) => s + p.segundos, 0) + pausa * (r.partes.length - 1)) / velocidade;
+      const segundos = tudo.length / r.taxa / velocidade;
       let srt = null;
       if (o.legenda !== false) {
         srt = `${base}.srt`;
-        fs.writeFileSync(srt, legenda(r.partes.map((p, i) => ({ texto: textos[i], segundos: p.segundos })), { pausa, velocidade }));
+        fs.writeFileSync(srt, legenda(pedacos, { velocidade }));
       }
       // a 1ª frase; curta demais ("Olá!"), o começo do texto até umas 8 palavras
-      const frase = textos[0].split(/(?<=[.!?])\s/)[0];
-      const titulo = String(o.titulo || (frase.length >= 15 ? frase : textos[0].split(/\s+/).slice(0, 8).join(' '))).replace(/\s+/g, ' ').trim().slice(0, 80);
-      fs.writeFileSync(`${base}.json`, JSON.stringify({ titulo, texto: String(o.texto).slice(0, 20000), motor, modo: o.modo, voz: rotuloDaVoz(o, this.vozesSalvas()), vozSalva: o.modo === 'clonar' ? o.vozSalva : undefined, chave, segundos, criada: new Date().toISOString(), doChat: Boolean(o.doChat), favorito: false }, null, 2));
-      return { arquivo, legenda: srt, segundos, partes: r.partes.length, tempo: (Date.now() - inicio) / 1000, motor, titulo };
+      const frase = frases[0].texto;
+      const titulo = String(o.titulo || (frase.length >= 15 ? frase : String(o.texto).trim().split(/\s+/).slice(0, 8).join(' '))).replace(/\s+/g, ' ').trim().slice(0, 80);
+      fs.writeFileSync(`${base}.json`, JSON.stringify({ titulo, texto: String(o.texto).slice(0, 20000), motor, modo: o.modo, voz: rotuloDaVoz(o, this.vozesSalvas()), vozSalva: o.modo === 'clonar' ? o.vozSalva : undefined, chave: this.chave(o), segundos, criada: new Date().toISOString(), doChat: Boolean(o.doChat), favorito: false }, null, 2));
+      return { arquivo, legenda: srt, segundos, partes: r.blocos.length, conferido: r.conferido, tempo: (Date.now() - inicio) / 1000, motor, titulo };
     } finally {
-      this.atual = null;
+      if (this.atual === minha) this.atual = null;
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   }
@@ -715,20 +774,120 @@ class EstudioDeVoz {
     return { audio: arq, texto: frase };
   }
 
+  /* ---------------- a voz fixa (13/12) ---------------- */
+  // Davi: "sim, fixe a voz". A voz descrita é uma pessoa nova a cada geração; aqui ela nasce uma vez, numa frase de ~6 s, e
+  // tudo (Estúdio, narração, dublagem, chat) imita essa frase. "Sortear outra" troca a pessoa; a de antes fica guardada.
+
+  dirDaVozFixa() {
+    return path.join(this.pasta, 'vozes-fixas');
+  }
+
+  modoDaVoz(o) {
+    return o.modo || (MOTORES[o.motor] && o.motor !== 'omni' ? 'pronta' : 'descrita');
+  }
+
+  nomeDaVozFixa(o) {
+    const instrucao = String(o.instrucao || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    return crypto.createHash('sha1').update(JSON.stringify([MOTORES[o.motor] ? o.motor : 'omni', instrucao])).digest('hex').slice(0, 16);
+  }
+
+  /** Os arquivos desta voz: um por idioma ('' = os de agora, '.antes' = os da voz anterior). */
+  arquivosDaVozFixa(o, sufixo = '') {
+    const dir = this.dirDaVozFixa();
+    const nome = new RegExp(`^${this.nomeDaVozFixa(o)}-([a-z]{2})${sufixo.replace('.', '\\.')}\\.wav$`);
+    return (fs.existsSync(dir) ? fs.readdirSync(dir) : []).flatMap((n) => (nome.test(n) ? [{ arquivo: path.join(dir, n), codigo: nome.exec(n)[1] }] : []));
+  }
+
+  /** { audio, texto } da voz fixa, criada na 1ª vez; null nas vozes que já são fixas (clonada, pronta). A "Surpresa" é nova a cada texto. */
+  async vozFixa(o, { para, nova = false, emitir = () => {} } = {}) {
+    const motor = MOTORES[o.motor] ? o.motor : 'omni';
+    const modo = this.modoDaVoz(o);
+    if (modo === 'clonar' || modo === 'pronta') return null;
+    const codigo = this.idiomaDaVoz(o, para);
+    const texto = FRASE_DA_VOZ[codigo];
+    const audio = path.join(this.dirDaVozFixa(), `${modo === 'automatica' ? 'surpresa' : `${this.nomeDaVozFixa(o)}-${codigo}`}.wav`);
+    if (!nova && modo !== 'automatica' && fs.existsSync(audio)) return { audio, texto };
+    emitir({ texto: 'Criando a voz…' });
+    // a mesma pessoa em outro idioma: imita a que já existe
+    const irma = nova || modo === 'automatica' ? null : this.arquivosDaVozFixa(o)[0];
+    const base = { ...o, motor, modo, texto: undefined, pronuncias: undefined, duracao: undefined, velocidadeDoModelo: 1, pausaMaxima: 0, continuaDe: irma ? { audio: irma.arquivo, texto: FRASE_DA_VOZ[irma.codigo] } : undefined };
+    const inicio = crypto.randomInt(1e9);
+    let melhor = null;
+    for (let k = 0; k < 8; k += 1) { // ~1 s cada
+      const r = await this.falas({ ...base, semente: inicio + k }, [texto]);
+      try {
+        const wav = fs.readFileSync(r.partes[0].arquivo);
+        // a narração copia a amostra: nem abafada, nem chiada, sem pausas e com melodia
+        const defeito = 3 * Math.max(0, Math.abs(brilhoDaVoz(wav) + 21) - 2) + 1.5 * Math.abs(melodiaDaVoz(wav) - 8) + 20 * (avaliarReferencia(wav, texto)?.pausas ?? 1);
+        if (!melhor || defeito < melhor.defeito) melhor = { wav, defeito };
+      } finally {
+        fs.rmSync(r.tmp, { recursive: true, force: true });
+      }
+    }
+    fs.mkdirSync(path.dirname(audio), { recursive: true });
+    fs.writeFileSync(audio, melhor.wav);
+    return { audio, texto };
+  }
+
+  idiomaDaVoz(o, para) {
+    const c = para || CODIGO_DO_IDIOMA[o.idioma] || require('../legendas').idiomaDoTexto(String(o.texto || '')) || 'pt';
+    return FRASE_DA_VOZ[c] ? c : 'en';
+  }
+
+  /** Outra pessoa para esta voz; a de agora fica guardada (voltarVoz). */
+  async sortearVoz(o, { emitir } = {}) {
+    if (this.atual) throw new Error('o Estúdio de voz já está gerando um áudio');
+    if (this.modoDaVoz(o) !== 'descrita') throw new Error('só a voz descrita pode ser sorteada');
+    const agora = this.arquivosDaVozFixa(o).map(({ arquivo }) => ({ arquivo, wav: fs.readFileSync(arquivo) }));
+    const { audio } = await this.vozFixa(o, { nova: true, emitir }); // falhou ou fechou o app: a de agora continua lá
+    // os outros idiomas são da pessoa antiga: nascem de novo, da nova, quando forem usados
+    for (const { arquivo } of [...this.arquivosDaVozFixa(o), ...(agora.length ? this.arquivosDaVozFixa(o, '.antes') : [])]) if (arquivo !== audio) fs.rmSync(arquivo);
+    for (const a of agora) fs.writeFileSync(a.arquivo.replace(/\.wav$/, '.antes.wav'), a.wav);
+    return this.estadoDaVoz(o);
+  }
+
+  /** Troca a voz de agora pela anterior (e vice-versa). */
+  voltarVoz(o) {
+    if (this.atual) throw new Error('o Estúdio de voz já está gerando um áudio');
+    const antes = this.arquivosDaVozFixa(o, '.antes').map(({ arquivo }) => ({ arquivo, wav: fs.readFileSync(arquivo) }));
+    if (!antes.length) throw new Error('não há voz anterior');
+    const agora = this.arquivosDaVozFixa(o).map(({ arquivo }) => ({ arquivo, wav: fs.readFileSync(arquivo) }));
+    for (const { arquivo } of [...antes, ...agora]) fs.rmSync(arquivo);
+    for (const a of antes) fs.writeFileSync(a.arquivo.replace('.antes.wav', '.wav'), a.wav);
+    for (const a of agora) fs.writeFileSync(a.arquivo.replace(/\.wav$/, '.antes.wav'), a.wav);
+    return this.estadoDaVoz(o);
+  }
+
+  estadoDaVoz(o) {
+    const lista = this.arquivosDaVozFixa(o);
+    const audio = (lista.find((a) => a.codigo === this.idiomaDaVoz(o)) || lista[0])?.arquivo || null;
+    return { audio, anterior: this.arquivosDaVozFixa(o, '.antes').length > 0 };
+  }
+
+  /** A chave do pedido na biblioteca, com a pessoa que fala: sorteou outra voz, o mesmo texto gera de novo. */
+  chave(o) {
+    const pedido = { ...o, motor: MOTORES[o.motor] ? o.motor : 'omni' };
+    if (this.modoDaVoz(pedido) !== 'descrita') return chaveDoPedido(pedido);
+    const arq = path.join(this.dirDaVozFixa(), `${this.nomeDaVozFixa(pedido)}-${this.idiomaDaVoz(pedido)}.wav`);
+    return chaveDoPedido({ ...pedido, vozFixa: fs.existsSync(arq) ? crypto.createHash('sha1').update(fs.readFileSync(arq)).digest('hex') : 'nova' });
+  }
+
   /**
    * Dublagem (16/11): uma fala por texto, SEM juntar — cada uma num WAV com a duração, para o código encaixar no tempo
    * do vídeo. As pausas longas dentro de cada fala encurtam como no gerar(). Quem chama apaga `tmp`.
    */
-  async falas(o = {}, textos = [], { emitir = () => {}, duracoes = null } = {}) {
+  async falas(o = {}, textos = [], { emitir = () => {}, duracoes = null, dentroDe = null } = {}) {
     const motor = MOTORES[o.motor] ? o.motor : 'omni';
     if (!this.instalado(motor)) throw new Error(`o ${MOTORES[motor].nome} não está instalado (Estúdio de voz)`);
     if (!textos.length) throw new Error('nada para falar');
-    if (this.atual) throw new Error('o Estúdio de voz já está gerando um áudio');
+    // um modo que não existe era ignorado pelo modelo, que sorteava uma voz (12/12)
+    if (o.modo && !MOTORES[motor].modos.some(([id]) => id === o.modo)) throw new Error(`o ${MOTORES[motor].nome} não tem o modo de voz "${o.modo}"`);
+    if (this.atual && this.atual !== dentroDe) throw new Error('o Estúdio de voz já está gerando um áudio');
     const ancora = await this.ancoraSePrecisa(motor, o, { emitir });
-    this.atual = { motor };
+    const minha = (this.atual = dentroDe || { motor }); // dentroDe: o gerar() lê em blocos e segura a vez até o fim
     const tmp = fs.mkdtempSync(path.join(this.pasta, 'tmp-'));
     try {
-      await this.liberarPlaca(motor);
+      if (motor !== 'supertonic') await this.liberarPlaca(motor);
       let referencia = null;
       if (o.modo === 'clonar' && o.referenciaFixa?.audio) {
         referencia = { audio: o.referenciaFixa.audio, texto: o.referenciaFixa.texto }; // a voz âncora da dublagem
@@ -736,10 +895,15 @@ class EstudioDeVoz {
         const v = this.vozesSalvas().find((x) => x.id === o.vozSalva);
         if (!v) throw new Error('escolha uma voz salva para clonar');
         referencia = ancora || { audio: v.audio, texto: v.texto };
+      } else if (o.continuaDe?.audio) {
+        // a voz descrita imita a voz fixa; o texto dela, como foi dito (números por extenso)
+        referencia = { audio: o.continuaDe.audio, texto: prepararParte(o.continuaDe.texto, { porExtenso: o.porExtenso !== false, idioma: o.idioma }) };
       }
       const partes = textos.map((t) => prepararParte(t, { porExtenso: o.porExtenso !== false, idioma: o.idioma }));
       // 17/11: com a duração de cada fala (dublagem), o modelo fala no tempo do trecho — as pausas não são encurtadas depois
-      const r = await this.pedir(motor, { tipo: 'gerar', ...o, motor: undefined, texto: undefined, partes, referencia, saida: path.join(tmp, 'parte'), ...(duracoes ? { duracoes } : {}) }, (m) => emitir({ texto: m.progresso, parte: m.parte, de: m.de }));
+      const r = motor === 'supertonic'
+        ? await this.falarNoProcessador(o, partes, { tmp, emitir, parou: () => this.atual !== minha })
+        : await this.pedir(motor, { tipo: 'gerar', ...o, motor: undefined, texto: undefined, partes, referencia, saida: path.join(tmp, 'parte'), ...(duracoes ? { duracoes } : {}) }, (m) => emitir({ texto: m.progresso, parte: m.parte, de: m.de }));
       const maxima = duracoes ? 0 : Number(o.pausaMaxima ?? 0.3);
       if (maxima > 0) {
         for (const p of r.partes) {
@@ -752,8 +916,34 @@ class EstudioDeVoz {
       fs.rmSync(tmp, { recursive: true, force: true });
       throw err;
     } finally {
-      this.atual = null;
+      if (!dentroDe && this.atual === minha) this.atual = null;
     }
+  }
+
+  /** As partes lidas pelo Supertonic, no formato do servidor.py: { taxa, partes: [{ arquivo, segundos }] }. */
+  async falarNoProcessador(o, partes, { tmp, emitir, parou }) {
+    const { TAXA, trechosParaFalar } = require('../fala/voz');
+    const idioma = CODIGO_DO_IDIOMA[o.idioma] || require('../legendas').idiomaDoTexto(partes.join(' ')) || 'pt';
+    if (idioma === 'zh') throw new Error('o Supertonic não fala chinês: escolha outra voz');
+    clearTimeout(this.vozOciosa);
+    const feitas = [];
+    for (const [i, texto] of partes.entries()) {
+      emitir({ progresso: `Gerando a parte ${i + 1} de ${partes.length}…`, texto: `Gerando a parte ${i + 1} de ${partes.length}…`, parte: i + 1, de: partes.length });
+      const sons = [];
+      for (const trecho of trechosParaFalar(texto)) {
+        const som = await this.voz.sintetizar(trecho, { voz: o.voz, velocidade: o.velocidadeDoModelo, idioma, fluida: true });
+        if (parou()) throw new Error('interrompida');
+        if (sons.length) sons.push(new Float32Array(Math.round(TAXA * 0.25)));
+        sons.push(som);
+      }
+      const pcm = Int16Array.from(sons.flatMap((x) => [...x]), (x) => Math.max(-1, Math.min(1, x)) * 32767);
+      const arquivo = path.join(tmp, `parte-${String(i + 1).padStart(3, '0')}.wav`);
+      fs.writeFileSync(arquivo, wavDe(pcm, TAXA));
+      feitas.push({ arquivo, segundos: pcm.length / TAXA });
+    }
+    this.vozOciosa = setTimeout(() => this.voz.liberar().catch(() => {}), 2 * 60 * 1000); // ~400 MB de memória
+    this.vozOciosa.unref?.();
+    return { taxa: TAXA, partes: feitas };
   }
 
   /* ---------------- biblioteca (16/11) ---------------- */
@@ -905,4 +1095,4 @@ const textoDaResposta = (markdown) =>
     .filter((p) => /[\p{L}\d]/u.test(p))
     .join('\n\n');
 
-module.exports = { FRASE_DA_ANCORA, avaliarReferencia, SOLTAR_DA_FALA, pronunciasDoTexto, chaveDoPedido, rotuloDaVoz, textoDaResposta, cheioDeSiglas, encurtarPausas, EstudioDeVoz, MOTORES, ACABAMENTO, FORMATOS, IDIOMAS, UV, dividirTexto, prepararParte, legenda, filtros, tempoSrt, nomeDeArquivo };
+module.exports = { brilhoDaVoz, melodiaDaVoz, FRASE_DA_ANCORA, avaliarReferencia, SOLTAR_DA_FALA, pronunciasDoTexto, chaveDoPedido, rotuloDaVoz, textoDaResposta, cheioDeSiglas, encurtarPausas, EstudioDeVoz, MOTORES, ACABAMENTO, FORMATOS, IDIOMAS, UV, prepararParte, legenda, filtros, tempoSrt, nomeDeArquivo };

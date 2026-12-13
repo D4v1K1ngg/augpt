@@ -57,7 +57,7 @@ module.exports = [
         /const maxima = duracoes \? 0 :/.test(ler('src/estudio-de-voz/index.js')) || 'com a duração fixa, as pausas não são encurtadas depois',
         // 17/11 (Davi: "o Narrador fica trocando de timbre"): a voz âncora — a descrita lê uma frase e as falas clonam essa
         // frase (medido no TED-Ed: distância do timbre típico, média 0,123 → 0,025)
-        /if \(comDuracao && voz\.modo !== 'clonar'\)/.test(dub) && /modo: 'clonar', referenciaFixa: \{ audio: ancora, texto: frase \}/.test(dub) && /o\.modo === 'clonar' && o\.referenciaFixa\?\.audio/.test(ler('src/estudio-de-voz/index.js')) || 'a voz âncora: o timbre não muda de fala em fala',
+        /continuaDe = await estudio\.vozFixa\(opcoesDaVoz/.test(dub) && /else if \(o\.continuaDe\?\.audio\)/.test(ler('src/estudio-de-voz/index.js')) || 'a voz fixa: o timbre não muda de fala em fala',
         /for i, texto in enumerate\(partes, 1\):[\s\S]{0,600}torch\.manual_seed\(int\(semente\)\)/.test(ler('src/estudio-de-voz/servidor.py')) || 'a mesma semente em cada parte',
         // 18/11 (Davi, v4 do FalleN): "…mas no" | "Brasil todos…" — o pedaço solto vai para a fala seguinte
         (() => { const r = d.remendarFrases([{ inicio: 0, fim: 10000, texto: 'Você gosta do Neo, mas no' }, { inicio: 10100, fim: 15000, texto: 'Brasil todos vieram.' }]); return r[0].texto === 'Você gosta do Neo,' && r[1].texto === 'mas no Brasil todos vieram.'; })() || 'frase partida: o pedaço vai para a próxima fala',
@@ -94,8 +94,8 @@ module.exports = [
           const ev = require('../../src/estudio-de-voz');
           const est = ler('src/estudio-de-voz/index.js');
           return [
-            Object.keys(ev.FRASE_DA_ANCORA).length >= 6 && /const \{ FRASE_DA_ANCORA \} = require\('\.\.\/estudio-de-voz'\)/.test(dub) || 'a frase da âncora é uma só (Estúdio e dublagem)',
-            (est.match(/const ancora = await this\.ancoraSePrecisa\(motor, o, \{ emitir \}\);/g) || []).length === 2 && (est.match(/referencia = ancora \|\| \{ audio: v\.audio, texto: v\.texto \}/g) || []).length === 2 || 'gerar e falas clonam pela âncora',
+            Object.keys(ev.FRASE_DA_ANCORA).length >= 6 || 'a frase da âncora em 6 idiomas',
+            (est.match(/const ancora = await this\.ancoraSePrecisa\(motor, o, \{ emitir \}\);/g) || []).length === 2 && /referencia = ancora \|\| \{ audio: v\.audio, texto: v\.texto \}/.test(est) && /ancora \? \{ referenciaFixa: ancora \} : \{\}/.test(est) || 'gerar e falas clonam pela âncora',
             /if \(motor !== 'omni' \|\| o\.modo !== 'clonar' \|\| o\.referenciaFixa\?\.audio \|\| o\.ancoraDaVoz === false \|\| !o\.vozSalva\) return null;/.test(est) && /`ancora-\$\{codigo\}\.wav`/.test(est) && /for \(const semente of \[1, 2\]\)/.test(est) || 'a âncora: uma vez por voz e idioma, a com menos pausa',
             ev.MOTORES.omni.parametros.some((p) => p.chave === 'ancoraDaVoz' && p.padrao === true) || 'a opção "Voz clonada mais fluida"',
           ].find((x) => x !== true) ?? true;
@@ -106,10 +106,10 @@ module.exports = [
           const est = ler('src/estudio-de-voz/index.js');
           const main = ler('electron/main.js');
           return [
-            /^areverse,afade=t=in:d=0\.12/.test(ev.SOLTAR_DA_FALA) && /await this\.ff\(\['-i', p\.arquivo, '-af', SOLTAR_DA_FALA, solto\]\)/.test(est) && /Number\(o\.pausa \?\? 0\.4\) - SOLTAR_SEGUNDOS/.test(est) || 'Estúdio: o fim de cada parte solta devagar',
+            /^areverse,afade=t=in:d=0\.12/.test(ev.SOLTAR_DA_FALA) && /L\.aparar\(b\.amostras/.test(est) && /const sai = Math\.round\(taxa \* 0\.12\)/.test(ler('src/dublagem/leitura.js')) || 'Estúdio: o fim de cada parte solta devagar',
             ev.prepararParte('Disse "vem" (agora) — e foi [laughter].', { idioma: 'portuguese' }) === 'Disse vem agora, e foi [laughter].' || ev.prepararParte('Disse "vem" (agora) — e foi [laughter].', { idioma: 'portuguese' }),
             ev.ACABAMENTO.some((p) => p.chave === 'pronunciaDeNomes' && p.padrao === true) && ev.chaveDoPedido({ texto: 'a', pronuncias: { x: 'y' } }) === ev.chaveDoPedido({ texto: 'a' }) || 'Estúdio: a opção de pronúncia, fora da chave da biblioteca',
-            /aplicarPronuncia\(textos, o\.pronuncias\)/.test(est) && /legenda\(r\.partes\.map\(\(p, i\) => \(\{ texto: textos\[i\]/.test(est) || 'a pronúncia só na voz, a legenda com o texto original',
+            /aplicarPronuncia\(frases\.map\(\(f\) => f\.texto\), o\.pronuncias\)/.test(est) && /texto: b\.indices\.slice\(de, k \+ 1\)\.map\(\(x\) => frases\[x\]\.texto\)/.test(est) || 'a pronúncia só na voz, a legenda com o texto original',
             /ev\.pronunciasDoTexto\(resto,/.test(main) && /const jaTem = !resto\.novo && est\.biblioteca\(\)\.some/.test(main) || 'o main pede a pronúncia só quando o áudio ainda não existe',
           ].find((x) => x !== true) ?? true;
         })(),

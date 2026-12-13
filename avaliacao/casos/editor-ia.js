@@ -95,7 +95,7 @@ module.exports = [
       const P = require('../../src/video/editor-plano');
       const med = (duracao, extra = {}) => ({ duracao, resolucao: '1920x1080', fps: 30, cenas: [], silencios: [], lufs: -20, pico: -3, curva: [], ...extra });
       const arquivos = [
-        { id: 'v', nome: 'entrevista.mp4', tipo: 'video', caminho: 'C:/v.mp4', analise: { medidas: med(300), falas: [{ s: 10, ini: 10.2, fim: 14.8, texto: 'uma frase' }, { s: 20, ini: 20, fim: 40, texto: 'frase longa' }] } },
+        { id: 'v', nome: 'entrevista.mp4', tipo: 'video', caminho: 'C:/v.mp4', analise: { medidas: med(300), falas: [{ s: 10, ini: 10.2, fim: 14.8, texto: 'uma frase' }, { s: 20, ini: 20, fim: 40, texto: 'uma frase longa de verdade, '.repeat(9) }] } },
         { id: 'm', nome: 'musica.mp3', tipo: 'audio', caminho: 'C:/m.mp3', analise: { medidas: med(180, { resolucao: null }), falas: [] } },
         { id: 'mudo', nome: 'mudo.mp4', tipo: 'video', caminho: 'C:/mudo.mp4', analise: { medidas: med(30, { semAudio: true }), falas: [] } },
         { id: 'fx', nome: 'efeito.mp3', tipo: 'audio', caminho: 'C:/fx.mp3', analise: { medidas: med(60, { resolucao: null }), falas: [{ s: 10, ini: 10, fim: 15, texto: 'grito' }] } },
@@ -135,7 +135,7 @@ module.exports = [
           return (q.video[1].de === q.video[0].ate && q.video[2].de === q.video[1].ate && /repetia o fim do anterior/.test(q.avisos.join()) && /fala por cima da fala do vídeo/.test(q.avisos.join())) || JSON.stringify(q);
         })(),
         /duas vozes importantes ao mesmo tempo/.test(auto[0].content) && /"musica" \(abaixa sozinha/.test(auto[0].content) && /20 a 40%/.test(auto[0].content) || 'regras do editor',
-        [['Deixa o vídeo com no máximo 1 minuto', 60], ['quero 30 segundos', 30], ['um vídeo de 1min30', 90], ['um minuto e meio', 90], ['3 minutos', 180], ['make it 2 minutes', 120], ['música mais baixa', null]].every(([t, s]) => P.duracaoPedida(t) === s) || 'duração pedida',
+        [['Deixa o vídeo com no máximo 1 minuto', 60], ['quero 30 segundos', 30], ['um vídeo de 1min30', 90], ['um minuto e meio', 90], ['3 minutos', 180], ['make it 2 minutes', 120], ['música mais baixa', null], ['Faz um Short vertical da minha gameplay', 60], ['um reels de 30 segundos', 30]].every(([t, s]) => P.duracaoPedida(t) === s) || 'duração pedida',
       ];
     },
   },
@@ -168,12 +168,12 @@ module.exports = [
         // 9:16 num 16:9: a imagem no centro sobre ela mesma desfocada
         /boxblur/.test(fc2) && /overlay=\(W-w\)\/2/.test(fc2) && /scale=1280:720/.test(fc2) || 'vertical num 16:9',
         /anullsrc=r=48000:cl=stereo/.test(args.join(' ')) || 'o mudo ganha silêncio',
-        /xfade=transition=fade:duration=0.5:offset=9.5/.test(fc) && /acrossfade=d=0.5/.test(fc) && /concat=n=2:v=1:a=1/.test(fc2) && !/xfade/.test(fc2) || 'transições',
+        /xfade=transition=fade:duration=0.25:offset=9.75/.test(fc) && /acrossfade=d=0.25/.test(fc) && /concat=n=2:v=1:a=1/.test(fc2) && !/xfade/.test(fc2) || 'transições',
         /eq=contrast=1.12/.test(fc) && !/eq=contrast/.test(fc2) || 'cor',
         JSON.stringify(falas.video) === '[[2,4]]' && JSON.stringify(falas.narracao) === '[[20,23]]' || JSON.stringify(falas),
         /\[mus\]|\[x0\]\[chaveM\]sidechaincompress/.test(fc) && /\[A1\]\[chaveN\]sidechaincompress/.test(fc) && /between\(t\\,2\\,4\)/.test(fc) || fc,
         /loudnorm=I=-14/.test(fc) && /amix=inputs=3:duration=first:normalize=0/.test(fc) || 'mistura final',
-        P.duracaoDoVideo(video) === 29.5 && JSON.stringify(P.iniciosNoFinal(video)) === '[0,9.5]' || 'duração com a transição',
+        P.duracaoDoVideo(video) === 29.75 && JSON.stringify(P.iniciosNoFinal(video)) === '[0,9.75]' || 'duração com a transição',
         args.includes('h264_nvenc') && deitado.includes('libx264') || 'codificador',
         /catch \(err\) \{\s*if \(signal\?\.aborted\) throw err;[\s\S]{0,120}await rodar\('libx264'\)/.test(plano0) || 'reserva no processador',
       ];
@@ -261,7 +261,7 @@ module.exports = [
         /editor:salvarPlano[\s\S]{0,500}\{ manual: true \}/.test(ler('electron/main.js')) || 'salvar é manual',
         JSON.stringify(picos(b, 200)) === '[0.5,1]' || JSON.stringify(picos(b, 200)),
         /ipcMain\.handle\('editor:onda'/.test(ler('electron/main.js')) && /onda: \(id\) => ipcRenderer\.invoke\('editor:onda'/.test(ler('electron/preload.js')) || 'onda ligada',
-        /function arrastavel\(/.test(tela) && /setPointerCapture/.test(tela) && /ed-borda esq/.test(tela) && /desenharOnda\(/.test(tela) || 'arrastar e aparar',
+        /function arrastavel\(/.test(tela) && /setPointerCapture/.test(tela) && /ed-borda esq/.test(tela) && /async function onda\(/.test(tela) || 'arrastar e aparar',
       ];
     },
   },
@@ -290,14 +290,66 @@ module.exports = [
         /volume=volume=1\+2\.16\*clip\(min\(\(t-10\)\/0\.5\\,\(14-t\)\/0\.5\)\\,0\\,1\):eval=frame/.test(fc) || fc,
         JSON.stringify(volta.audio[0].intensidade) === JSON.stringify(p.audio[0].intensidade) || 'ida e volta',
         /scale=640:360/.test(fcp) && previa.includes('p1') && /scale=1920:1080/.test(fc) || 'prévia em 360p',
-        /function montarPrevia\(\)[\s\S]{0,400}previaAbort\?\.abort\(\)/.test(main) && /p\.salvar\(\);\s*montarPrevia\(\);/.test(main) && /montarPrevia\(\); \/\/ o plano novo/.test(main) || 'a prévia se refaz a cada mudança',
-        /dados\.previa\.pronta/.test(ler('renderer/editor-ia.js')) && /edInDbBarra/.test(ler('renderer/editor-ia.js')) || 'tela',
+        /function montarPrevia\(\)[\s\S]{0,400}previaAbort\?\.abort\(\)/.test(main) && /function trocarPlano\([\s\S]{0,900}montarPrevia\(\)/.test(main) || 'a prévia se refaz a cada mudança',
+        /dados\.previa\.pronta/.test(ler('renderer/editor-ia.js')) && /type="range" min="-30" max="12"/.test(ler('renderer/editor-ia.js')) || 'tela',
         /volume_db 0 = o nível padrão/.test(P.mensagensDoPlano({ arquivos, pedido: '' })[0].content) && /"intensidade"/.test(P.mensagensDoPlano({ arquivos, pedido: '' })[0].content) || 'regras',
       ];
     },
   },
   {
-    nome: 'Editor IA no app: a tela de edição com a conversa dentro (mídia | prévia | conversa) e a linha do tempo; "A IA cria" e o pedido; o principal volta depois da análise',
+    nome: 'Editor IA, 12/12 (rodada do Gemini): voz separada no ducking, faixa preta de um lado só sai (a de cinema fica no mesmo formato), enquadramento inteiro, picos de ação, velocidade por trecho, dissolver de 0,25 s, ritmo da música e cortes na batida',
+    tipo: 'unidade',
+    executar() {
+      const P = require('../../src/video/editor-plano');
+      const E = require('../../src/video/editor-ia');
+      const med = (extra = {}) => ({ duracao: 60, resolucao: '1920x1080', cenas: [], silencios: [], lufs: -20, pico: -1, curva: [], ...extra });
+      // a voz do Demucs entra no ducking
+      const arqs = [
+        { id: 'v', nome: 'v.mp4', tipo: 'video', caminho: 'C:/v.mp4', analise: { medidas: med(), falas: [], voz: [{ de: 2, ate: 4 }] } },
+        { id: 'm', nome: 'm.mp3', tipo: 'audio', caminho: 'C:/m.mp3', analise: { medidas: med({ resolucao: null }), falas: [], ritmo: { bpm: 120, periodo: 0.5, primeira: 0.1, fortes: [] } } },
+      ];
+      const porId = (id) => arqs.find((a) => a.id === id);
+      const falas = P.intervalosDeFala({ video: [{ arquivo: 'v', de: 0, ate: 10, db: 0 }], audio: [] }, porId);
+      // a faixa preta
+      const img = (res, rec, w, h, o) => P.imagemDoTrecho(0, { enquadrar: 50 }, { analise: { medidas: { resolucao: res, recorte: rec } } }, { w, h }, 'v0', o);
+      // velocidade e batida
+      const p = P.conferirPlano({ titulo: 't', video: [{ arquivo: 1, de: '00:00', ate: '00:10.15' }, { arquivo: 1, de: '00:20', ate: '00:30', velocidade: 2 }, { arquivo: 1, de: '00:40', ate: '00:42', velocidade: 7 }], audio: [{ arquivo: 2, tipo: 'musica', de: '00:00', ate: '00:40', entra_em: '00:00', volume_db: -8 }] }, arqs);
+      const args = P.argumentosDaExportacao({ ...p, formato: '16:9' }, porId, { saida: 'C:/s.mp4' });
+      const fc = args[args.indexOf('-filter_complex') + 1];
+      const onda = [...Array(40).fill(0.05), 0.9, 0.8, ...Array(30).fill(0.05), 0.7, ...Array(20).fill(0.05)];
+      const env = Array.from({ length: 1200 }, (_, i) => (i % 50 < 3 ? 0.9 : 0.1));
+      const r = E.ritmoDaMusica(env, 100);
+      return [
+        JSON.stringify(falas.video) === '[[2,4]]' || JSON.stringify(falas),
+        /crop=540:936:0:0,/.test(img('540x960', '540:936:0:0', 1080, 1920)) || 'barra de um lado só sai',
+        !/crop=960:408/.test(img('960x540', '960:408:0:66', 1920, 1080)) && /crop=960:408:0:66/.test(img('960x540', '960:408:0:66', 1080, 1920)) || 'faixa de cinema',
+        /boxblur/.test(img('1920x1080', null, 1080, 1920, { inteiro: true })) && !/boxblur/.test(img('1920x1080', null, 1080, 1920)) || 'inteiro',
+        p.video[1].velocidade === 2 && !('velocidade' in p.video[2]) && p.video[0].ate === 10.1 || JSON.stringify(p.video),
+        /p\.video\.length|encaixado/.test(p.avisos.join()) || p.avisos.join(' | '),
+        /setpts=\(PTS-STARTPTS\)\/2/.test(fc) && /atempo=2,apad,atrim=0:5/.test(fc) || fc.slice(0, 900),
+        (() => {
+          const q = P.conferirPlano({ titulo: 't', video: [{ arquivo: 1, de: '00:00', ate: '00:20' }, { arquivo: 1, de: '00:30', ate: '00:30.6' }], audio: [{ arquivo: 2, tipo: 'musica', de: '00:00', ate: '00:20', entra_em: '00:00', volume_db: -8, intensidade: [{ de: '00:00', ate: '00:10', volume_db: -8 }, { de: '00:15', ate: '00:18', volume_db: 2 }] }, { arquivo: 2, tipo: 'musica', de: '00:30', ate: '00:35', entra_em: '00:15', volume_db: -8 }] }, arqs);
+          return (q.video.length === 1 && q.audio.length === 1 && q.audio[0].intensidade.length === 1 && /por cima dela mesma/.test(q.avisos.join()) && /curto demais/.test(q.avisos.join())) || JSON.stringify(q);
+        })(),
+        (() => {
+          // 10 quadros 10x20: imagem clara, as 4 últimas linhas pretas com uma "marca d'água" clara em 3 colunas
+          const w = 10; const h = 20; const n = 10;
+          const buf = Buffer.alloc(w * h * n, 200);
+          for (let q = 0; q < n; q += 1) for (let y = 16; y < 20; y += 1) for (let x = 0; x < w; x += 1) buf[q * w * h + y * w + x] = x >= 6 && x < 9 && y === 18 ? 230 : 5;
+          const r = E.faixasEscuras(buf, w, h, n, 540, 960);
+          const fonte = ler('src/video/editor-ia.js');
+          return (r === '540:768:0:0' && /medidas\.recorte = await bordasPretas\(ffmpeg, a\.caminho, \{ signal, resolucao: medidas\.resolucao/.test(fonte) && /bordasPretas\(ffmpeg, a\.caminho, \{ signal, resolucao: a\.analise\.medidas\.resolucao/.test(fonte)) || r;
+        })(),
+        P.durNoFinal({ de: 20, ate: 30, velocidade: 2 }) === 5 && P.durTransicao({ transicao: 'dissolver' }) === 0.25 || 'durações',
+        JSON.stringify(E.picosDeAcao(onda, 20)) === '[{"de":2,"ate":2.1},{"de":3.6,"ate":3.6}]' || JSON.stringify(E.picosDeAcao(onda, 20)),
+        r && Math.abs(r.bpm - 120) < 1 && r.primeira < 0.05 || JSON.stringify(r),
+        JSON.stringify(E.batidas({ periodo: 0.5, primeira: 0.1 }, 1, 2.2)) === '[1.1,1.6,2.1]' || JSON.stringify(E.batidas({ periodo: 0.5, primeira: 0.1 }, 1, 2.2)),
+        /Picos de som/.test(E.resumoDoProjeto([{ ...arqs[0], analise: { ...arqs[0].analise, acao: [{ de: 1, ate: 1 }] } }])) && /Ritmo: ~120 BPM/.test(E.resumoDoProjeto([arqs[1]])) || 'resumo',
+      ];
+    },
+  },
+  {
+    nome: 'Editor IA no app: a mídia com a biblioteca, o player grande, a linha do tempo com as ferramentas e a conversa no cartão IA; "A IA cria" e o pedido; o principal volta depois da análise',
     tipo: 'unidade',
     executar() {
       const html = ler('renderer/index.html');
@@ -306,12 +358,85 @@ module.exports = [
       const tela0 = html.slice(html.indexOf('id="viewEditorIA"'), html.indexOf('id="viewEstudio"'));
       return [
         /data-abrir="editor"[\s\S]{0,600}Editor IA/.test(html) && /<script src="editor-ia\.js"><\/script>/.test(html) || 'página',
-        /class="editor-midia"[\s\S]*class="editor-previa"[\s\S]*class="editor-chat"[\s\S]*class="editor-linha"/.test(tela0) || 'a conversa dentro da tela de edição',
+        /class="editor-midia"[\s\S]*id="edDivisorMidia"[\s\S]*class="editor-previa"[\s\S]*id="edDivisorLinha"[\s\S]*class="editor-linha"[\s\S]*id="edIaAbrir"[\s\S]*id="edIaPainel"[^>]*hidden/.test(tela0) || 'as áreas da tela',
+        // todo id que o script usa existe na página
+        [...new Set([...tela.matchAll(/\$\('(ed\w+|view\w+)'\)/g)].map((m) => m[1]))].filter((id) => !html.includes(`id="${id}"`) && !['edRegua', 'edAgulha', 'edInTexto'].includes(id)).join(', ') || true,
         /editor: \{ view: 'viewEditorIA', aba: 'navStudio' \}/.test(ler('renderer/app-abas.js')) || 'aba',
         /liberar: liberarPlacaParaOVideo/.test(main) && /api\.agent\.aquecer\(\{ forcar: true \}\)/.test(tela) || 'troca de modelos',
-        /\$\('edAuto'\)\.addEventListener\('click', \(\) => pedir\(''\)\)/.test(tela) && /esquema: P\.ESQUEMA/.test(main) || 'os dois modos',
+        /\$\('edAuto'\)\.addEventListener\('click', \(\) => pedir\(''\)\)/.test(tela) && /editor:planejar/.test(main) && /A\.ESQUEMA_ACOES/.test(main) || 'os dois modos',
         /ipcMain\.handle\('editor:salvarPlano'[\s\S]{0,300}conferirPlano\(P\.planoParaOModelo/.test(main) || 'a edição à mão é conferida',
+        // analisar propõe; quem monta é só "A IA cria" (ou um pedido de corte)
+        !/editor\.planejar\(/.test(tela.slice(tela.indexOf("$('edAnalisar').addEventListener"), tela.indexOf('async function pedir('))) && /api\.editor\.propor\(\)/.test(tela) || 'analisar não edita',
         /editor:previa[\s\S]{0,200}editor\(\)\.dados\.arquivos\.find/.test(main) || 'a prévia só do projeto',
+      ];
+    },
+  },
+  {
+    nome: 'Editor IA, ações (12/12): não corta sem pedido; cortar fecha o espaço e leva os textos; tirar o som só do pedido; "tira a música" não cala o vídeo; um intervalo só muda o meio; a duração pedida é respeitada; a ordem dos fatos',
+    tipo: 'unidade',
+    executar() {
+      const A = require('../../src/video/editor-acoes');
+      const P = require('../../src/video/editor-plano');
+      const med = { duracao: 60, resolucao: '1920x1080', cenas: [], silencios: [], lufs: -20, pico: -3, curva: [] };
+      const arquivos = [
+        { id: 'v', nome: 'v.mp4', tipo: 'video', caminho: 'C:/v.mp4', analise: { medidas: med, falas: [], acao: [{ de: 50, ate: 55 }] } },
+        { id: 'm', nome: 'm.mp3', tipo: 'audio', caminho: 'C:/m.mp3', analise: { medidas: { ...med, resolucao: null }, falas: [] } },
+      ];
+      const base = A.aplicarAcoes(A.montagemInicial(arquivos), [{ acao: 'adicionar_audio', arquivo: 2 }, { acao: 'texto', texto: 'Fim', de: 50, ate: 55 }], arquivos).plano;
+      const com = (pedido, ...acoes) => A.aplicarAcoes(base, acoes, arquivos, { pedido });
+      const ver = (r) => r.plano.video.map((t) => `${t.de}-${t.ate}${t.mudo ? 'm' : ''}`).join(' ');
+      const semPedir = com('deixa a música mais baixa', { acao: 'cortar', de: '00:10', ate: '00:20', tempo: 'final' }, { acao: 'volume', trecho: 'A1', volume_db: -14 });
+      const corte = com('corta de 10 a 20', { acao: 'cortar', de: '00:10', ate: '00:20', tempo: 'final' });
+      const mudo = com('tira o som do vídeo', { acao: 'tirar_som', trecho: 'videos' });
+      const musica = com('tira a música', { acao: 'tirar_som', trecho: 'todos' });
+      const meio = com('tira o som de 30 a 40', { acao: 'tirar_som', trecho: '00:30-00:40' });
+      const repetida = com('põe legenda', { acao: 'adicionar_audio', arquivo: 2 });
+      const curto = A.caberEm(base, 20, arquivos);
+      const foraDeOrdem = { titulo: 't', video: [{ arquivo: 1, de: '00:40', ate: '00:50' }, { arquivo: 1, de: '00:05', ate: '00:15' }], audio: [] };
+      return [
+        ver(semPedir) === '0-60' && semPedir.plano.audio[0].db === -14 && semPedir.avisos.some((a) => /não fala em cortar/.test(a)) || 'cortou sem pedir',
+        ver(corte) === '0-10 20-60' && corte.plano.textos[0].de === 40 || `${ver(corte)} ${JSON.stringify(corte.plano.textos)}`,
+        ver(mudo) === '0-60m' && mudo.plano.audio.length === 1 || 'som do vídeo',
+        ver(musica) === '0-60' && !musica.plano.audio.length || 'a música',
+        ver(meio) === '0-30 30-40m 40-60' || ver(meio),
+        repetida.plano.audio.length === 1 || 'música repetida',
+        Math.abs(curto.duracao - 20) < 0.1 && curto.video[0].de <= 50 && curto.video[0].ate >= 55 || JSON.stringify(curto.video),
+        P.conferirPlano(foraDeOrdem, arquivos).video.map((t) => Math.round(t.de)).join() === '5,40' || 'a ordem dos fatos',
+        ver(com('corta o que não presta', { acao: 'cortar', de: 0, ate: 55, tempo: 'final' })) === '0-60' && ver(com('deixa só o final', { acao: 'cortar', de: 0, ate: 55, tempo: 'final' })) === '55-60' || 'o corte de quase tudo',
+        com('põe a música e sobe nos tiros', { acao: 'tirar', trecho: 'A1' }).plano.audio.length === 0 || 'tirar a trilha',
+        A.aplicarAcoes(A.montagemInicial(arquivos), [{ acao: 'intensidade', trecho: 'A1', de: 10, ate: 14, volume_db: 0 }, { acao: 'adicionar_audio', arquivo: 2 }], arquivos, { pedido: 'música subindo no tiro' }).plano.audio[0].intensidade.length === 1 || 'a intensidade da música nova',
+        ver(com('corta os momentos parados', { acao: 'cortar', de: 40, ate: 52, tempo: 'final' })) === '48.5-56' || ver(com('corta os momentos parados', { acao: 'cortar', de: 40, ate: 52 })),
+        com('música subindo nos tiros, e legendas nas falas', { acao: 'ajuste', valor: 'cinema' }).avisos.some((x) => /não achei falas/.test(x)) || 'a legenda pedida',
+        // uma "frase" de 14 s do Whisper não estica o corte, e o trecho puxado não repete o anterior
+        (() => {
+          const longas = [{ ...arquivos[0], analise: { medidas: med, falas: [{ ini: 0, fim: 13.8, texto: 'oi oi oi oi' }, { ini: 13.8, fim: 27.6, texto: 'o cara ali' }, { ini: 27.6, fim: 42, texto: 'que loucura' }] } }];
+          const v = P.conferirPlano({ titulo: 't', video: [{ arquivo: 1, de: 2, ate: 8 }, { arquivo: 1, de: 12.5, ate: 20 }, { arquivo: 1, de: 18, ate: 25 }], audio: [] }, longas).video;
+          return v.every((t, i) => !i || t.de >= v[i - 1].ate) && v[0].de < 2.1 && v[0].ate <= 8.1 || JSON.stringify(v);
+        })(),
+        ['tira o áudio do vídeo', 'deixa a música mais baixa', 'coloca um título'].every((x) => !A.pedeCorte(x)) && ['corta de 0:10 a 0:20', 'faz um Short de 30 segundos', 'tira a parte do tchau'].every((x) => A.pedeCorte(x)) || 'pedeCorte',
+      ];
+    },
+  },
+  {
+    nome: 'Editor IA, biblioteca e exportação (12/12): todo efeito, transição e estilo entra no filtro; o texto é escapado; emoji sai com aviso; H.265, 60 fps e MP3',
+    tipo: 'unidade',
+    executar() {
+      const P = require('../../src/video/editor-plano');
+      const F = require('../../src/video/editor-efeitos');
+      const med = { duracao: 60, resolucao: '1920x1080', cenas: [], silencios: [], lufs: -20, pico: -3, curva: [] };
+      const arquivos = [{ id: 'v', nome: 'v.mp4', tipo: 'video', caminho: 'C:/v.mp4', analise: { medidas: med, falas: [] } }];
+      const plano = (extra = {}, trecho = {}) => P.conferirPlano({ titulo: 't', video: [{ arquivo: 1, de: 0, ate: 10 }, { arquivo: 1, de: 20, ate: 30, ...trecho }], audio: [], ...extra }, arquivos, { manual: true });
+      const args = (p) => P.argumentosDaExportacao(p, () => arquivos[0], { saida: 'C:/s.mp4' });
+      const filtro = (p) => { const a = args(p); return a[a.indexOf('-filter_complex') + 1]; };
+      const puro = filtro(plano());
+      const emoji = plano({ textos: [{ texto: "100% d'ele 😀", de: 1, ate: 3, estilo: 'titulo' }] });
+      const fim = args(plano({ fps: 60, codec: 'hevc' })).join(' ');
+      return [
+        Object.keys(F.EFEITOS).filter((id) => filtro(plano({}, { efeitos: [id] })) === puro).join() || true,
+        Object.keys(F.TRANSICOES).filter((id) => id !== 'corte' && filtro(plano({}, { transicao: id })) === puro).join() || true,
+        emoji.textos[0].texto === "100% d'ele" && emoji.avisos.some((a) => /emoji/.test(a)) && /drawtext/.test(filtro(emoji)) || JSON.stringify(emoji.textos),
+        /hevc/.test(fim) && /60/.test(fim) || fim.slice(-300),
+        /libmp3lame/.test(args(plano({ saida: 'audio' })).join(' ')) || 'mp3',
       ];
     },
   },

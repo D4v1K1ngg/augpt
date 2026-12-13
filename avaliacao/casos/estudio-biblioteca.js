@@ -19,7 +19,11 @@ module.exports = [
       const e = new EstudioDeVoz(pasta, { ffmpeg: __filename });
       e.instalado = () => true;
       const pedido = { motor: 'omni', modo: 'descrita', texto: 'Olá, Davi. Tudo bem?', instrucao: 'male', formato: 'mp3', legenda: true };
-      const chave = chaveDoPedido({ ...pedido });
+      const semPython = await e.vozFixa(pedido).then(() => '', (err) => err.message);
+      // a voz descrita já criada (a chave do áudio leva a pessoa que fala)
+      fs.mkdirSync(e.dirDaVozFixa(), { recursive: true });
+      fs.writeFileSync(path.join(e.dirDaVozFixa(), `${e.nomeDaVozFixa(pedido)}-pt.wav`), 'voz');
+      const chave = e.chave(pedido);
       // uma narração já gerada, como o gerar() grava
       const dir = path.join(pasta, 'narracoes');
       fs.mkdirSync(dir, { recursive: true });
@@ -51,6 +55,7 @@ module.exports = [
       })();
       fs.rmSync(pasta, { recursive: true, force: true });
       return [
+        /OmniVoice não abriu/.test(semPython) || `sem o Python, avisa em vez de derrubar o app: ${semPython}`,
         ja.reaproveitado === true && ja.arquivo === audio && ja.tempo === 0 || JSON.stringify(ja),
         gerouDeNovo || '"Gerar outra versão" (novo) não reaproveita',
         lista.length === 2 && lista[0].arquivo === audio && lista[1].titulo === 'antiga sem json' || JSON.stringify(lista.map((a) => a.titulo)),

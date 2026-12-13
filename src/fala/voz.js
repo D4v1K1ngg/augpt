@@ -236,8 +236,10 @@ function trechosParaFalar(texto, { comecoRapido = false, maximo = 300 } = {}) {
  * O silêncio das pontas aparado e as pausas longas encurtadas (09/12: o Supertonic parava até 0,44 s, irregular,
  * nas vírgulas — o Davi ouviu como erro). Janelas de 20 ms; quieto = 22 dB abaixo do nível da fala (como o
  * encurtarPausas do Estúdio). No fim, `depois` de silêncio: a emenda com o trecho seguinte.
+ * `meio` (13/12, a narração do Estúdio): o modelo também para no meio da frase, sem vírgula nem nada, e em outro lugar a
+ * cada leitura. As `frases` pausas mais longas são as dos pontos e ficam com `maxima`; as outras encurtam para `meio`.
  */
-function apararPausas(pcm, taxa, { maxima = 0.2, ponta = 0.03, depois = 0.25, abaixoDb = 22 } = {}) {
+function apararPausas(pcm, taxa, { maxima = 0.2, ponta = 0.03, depois = 0.25, abaixoDb = 22, meio = null, frases = 0 } = {}) {
   const jan = Math.round(taxa * 0.02);
   const n = Math.floor(pcm.length / jan);
   if (n < 3) return pcm;
@@ -252,7 +254,10 @@ function apararPausas(pcm, taxa, { maxima = 0.2, ponta = 0.03, depois = 0.25, ab
   const primeira = quieta.indexOf(false);
   if (primeira < 0) return pcm;
   const ultima = quieta.lastIndexOf(false);
-  const meia = Math.max(1, Math.round(maxima / 0.04));
+  const pausas = [];
+  for (let j = primeira; j <= ultima; j += 1) if (quieta[j]) quieta[j - 1] ? (pausas.at(-1)[1] += 1) : pausas.push([j, 1]);
+  const dosPontos = new Set([...pausas].sort((a, b) => b[1] - a[1]).slice(0, frases).map(([j]) => j));
+  const meiaDe = (j) => Math.max(1, Math.round((meio == null || dosPontos.has(j) ? maxima : meio) / 0.04));
   const pontaJ = Math.max(1, Math.round(ponta / 0.02));
   const manter = [];
   let ini = Math.max(0, primeira - pontaJ);
@@ -263,6 +268,7 @@ function apararPausas(pcm, taxa, { maxima = 0.2, ponta = 0.03, depois = 0.25, ab
     }
     let k = j;
     while (k <= ultima && quieta[k]) k += 1;
+    const meia = meiaDe(j);
     if (k - j > 2 * meia) {
       manter.push([ini * jan, (j + meia) * jan]);
       ini = k - meia;
@@ -388,13 +394,13 @@ class Voz {
   }
 
   /** Um trecho → áudio (Float32Array, 44,1 kHz), já com as pausas aparadas. Segue o nodejs/helper.js oficial. */
-  async sintetizar(frase, { voz = VOZ_PADRAO, velocidade = 1, idioma = 'pt' } = {}) {
+  async sintetizar(frase, { voz = VOZ_PADRAO, velocidade = 1, idioma = 'pt', fluida = false } = {}) {
     await this.carregar();
-    const texto = (idioma === 'en' ? frase : textoParaLer(frase)).trim(); // as regras de leitura são do português
+    const texto = (idioma === 'pt' ? textoParaLer(frase) : frase).trim(); // as regras de leitura são do português
     if (!/[\p{L}\p{N}]/u.test(texto)) return new Float32Array(0);
     const { Tensor } = this.ort;
     const { dp, texto: codificador, vetor, vocoder } = this.sessoes;
-    const ids = [...textoDoModelo(texto, idioma === 'en' ? 'en' : 'pt')].map((c) => this.indice[c.charCodeAt(0)] ?? 0);
+    const ids = [...textoDoModelo(texto, idioma)].map((c) => this.indice[c.charCodeAt(0)] ?? 0);
     const idsT = new Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]);
     const mascara = new Tensor('float32', new Float32Array(ids.length).fill(1), [1, 1, ids.length]);
     const estilo = await this.estilo(voz);
@@ -415,7 +421,7 @@ class Voz {
       latente = Float32Array.from(r.denoised_latent.data);
     }
     const wav = (await vocoder.run({ latent: new Tensor('float32', latente, [1, dim, quadros]) })).wav_tts.data;
-    return apararPausas(wav.subarray(0, Math.min(wav.length, Math.floor(duracao * taxa))), taxa);
+    return apararPausas(wav.subarray(0, Math.min(wav.length, Math.floor(duracao * taxa))), taxa, fluida ? { maxima: 0.3, depois: 0, meio: 0.1, frases: (frase.match(/[.!?…:;]["”»)]*\s+(?=\S)/g) || []).length } : {});
   }
 
   /** Trecho por trecho: o 1º fica pronto em menos de 1 s e já pode tocar enquanto os outros são gerados. */

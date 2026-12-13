@@ -32,7 +32,8 @@
   };
   const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const norm = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  const motor = () => (est?.motores[escolhas.motor] ? escolhas.motor : 'omni');
+  // o escolhido; sem escolha (ou desinstalado), o primeiro instalado
+  const motor = () => (est?.motores[escolhas.motor]?.instalado ? escolhas.motor : Object.keys(est?.motores || {}).find((m) => est.motores[m].instalado) || 'omni');
   const M = () => est.motores[motor()];
   // as escolhas de cada motor ficam separadas (temperatura do Qwen ≠ do OmniVoice)
   const dele = () => (escolhas[motor()] ||= {});
@@ -73,6 +74,9 @@
       for (const p of PRONTAS) lista.push({ ...p, grupo: 'pronta', motor: 'omni', modo: 'descrita' });
       lista.push({ id: 'omni:descrita', nome: 'Personalizada', tipo: 'Você escolhe gênero, idade e tom', grupo: 'pronta', motor: 'omni', modo: 'descrita', personalizar: true });
     }
+    if (est.motores.supertonic?.instalado) {
+      for (const [id, r] of est.motores.supertonic.vozes) lista.push({ id: `supertonic:${id}`, nome: r.split(' — ')[0], tipo: 'Supertonic · leve e rápida', grupo: 'leve', motor: 'supertonic', modo: 'pronta', voz: id });
+    }
     if (clonador) for (const v of est.vozes || []) lista.push({ id: `clone:${v.id}`, nome: v.nome, tipo: v.texto ? `“${String(v.texto).slice(0, 48)}…”` : 'Voz clonada', grupo: 'clonada', motor: clonador, modo: 'clonar', vozSalva: v.id, amostra: v.audio });
     if (omni) lista.push({ id: 'omni:automatica', nome: 'Surpresa', tipo: 'O modelo escolhe uma voz', grupo: 'mais', motor: 'omni', modo: 'automatica' });
     if (qwen) {
@@ -92,6 +96,7 @@
     const modo = modoAtual();
     if (modo === 'clonar') return `clone:${escolhas.vozSalva}`;
     if (m === 'qwen' && modo === 'pronta') return `qwen:${valor('voz', 'ryan')}`;
+    if (m === 'supertonic') return `supertonic:${valor('voz', 'M1')}`;
     if (m === 'omni' && modo === 'descrita') return PRONTAS.find((p) => p.instrucao === valor('instrucao', PRONTAS[0].instrucao))?.id || 'omni:descrita';
     return `${m}:${modo}`;
   }
@@ -154,6 +159,7 @@
     const abertoMais = mais.some((v) => v.id === atual);
     alvo.innerHTML = [
       de('pronta').length ? `<div class="estudio-vozes-grupo"><div class="estudio-vozes-rotulo">Vozes prontas</div><div class="estudio-vozes-grade">${de('pronta').map(cartao).join('')}</div></div>` : '',
+      de('leve').length ? `<div class="estudio-vozes-grupo"><div class="estudio-vozes-rotulo">Vozes leves <span class="dica">— não usam a placa de vídeo; a licença permite vídeo monetizado</span></div><div class="estudio-vozes-grade">${de('leve').map(cartao).join('')}</div></div>` : '',
       `<div class="estudio-vozes-grupo"><div class="estudio-vozes-rotulo">Suas vozes ${de('clonada').length ? '' : '<span class="dica">— clone a sua voz (ou de alguém que autorizou) para narrar com ela</span>'}</div><div class="estudio-vozes-grade">${de('clonada').map(cartao).join('')}${clonar}</div></div>`,
       mais.length ? `<details class="estudio-mais-vozes" ${abertoMais ? 'open' : ''}><summary>Mais vozes (${mais.length})</summary><div class="estudio-vozes-grade">${mais.map(cartao).join('')}</div></details>` : '',
     ].join('');
@@ -189,13 +195,54 @@
       });
     }
     $('estudioNovaVoz')?.addEventListener('click', abrirNovaVoz);
+    pintarVozFixa();
   }
+
+  /* 13/12 (Davi: "sim, fixe a voz"): a voz descrita é sempre a mesma pessoa; aqui ela é ouvida, trocada e trazida de volta */
+  const pedidoDaVozFixa = () => (Object.fromEntries(Object.entries(opcoes()).filter(([k]) => !['texto', 'legenda', 'formato', 'semente', 'duracao'].includes(k))));
+  let vozFixa = null;
+  async function pintarVozFixa(acao = 'estado') {
+    const caixa = $('estudioVozFixa');
+    caixa.hidden = modoAtual() !== 'descrita' || !M()?.instalado;
+    if (caixa.hidden) return;
+    const texto = $('estudioVozFixaTexto');
+    const botoes = caixa.querySelectorAll('button');
+    if (acao !== 'estado') {
+      texto.textContent = acao === 'sortear' ? 'Sorteando outra voz…' : '';
+      botoes.forEach((b) => (b.disabled = true));
+      $('estudioGerar').disabled = true;
+    }
+    const de = vozAtual();
+    const r = await api.estudio.vozFixa(acao, pedidoDaVozFixa());
+    if (acao !== 'estado') {
+      botoes.forEach((b) => (b.disabled = false));
+      $('estudioProgresso').textContent = '';
+      $('estudioGerar').disabled = false;
+    }
+    if (vozAtual() !== de) return acao === 'estado' ? undefined : pintarVozFixa();
+    if (!r.ok) return (texto.textContent = `Não deu: ${r.error}`);
+    vozFixa = r;
+    texto.textContent = r.audio ? 'Esta voz é sempre a mesma pessoa, em todos os textos.' : 'A voz é criada no primeiro áudio e fica sempre a mesma.';
+    $('estudioVozFixaOuvir').hidden = !r.audio;
+    $('estudioVozFixaVoltar').hidden = !r.anterior;
+    $('estudioVozFixaSortear').textContent = r.audio ? 'Sortear outra' : 'Criar agora e ouvir';
+    if (acao !== 'estado') ouvirVozFixa();
+  }
+  let vozFixaTocando = null;
+  async function ouvirVozFixa() {
+    vozFixaTocando?.pause();
+    const url = vozFixa?.audio && (await urlDoAudio(vozFixa.audio));
+    if (url) (vozFixaTocando = new Audio(url)).play().catch(() => {});
+  }
+  $('estudioVozFixaOuvir').addEventListener('click', ouvirVozFixa);
+  $('estudioVozFixaSortear').addEventListener('click', () => pintarVozFixa('sortear'));
+  $('estudioVozFixaVoltar').addEventListener('click', () => pintarVozFixa('voltar'));
 
   /** O seletor "Voz das respostas do chat" (no Estúdio e ao lado do 🔊). */
   function opcoesDoSeletorDoChat() {
     const lista = vozesDisponiveis();
     const atual = escolhas.vozDoChat || '';
-    return `<option value="" ${atual ? '' : 'selected'}>A mesma escolhida no Estúdio</option>${lista.map((v) => `<option value="${esc(v.id)}" ${v.id === atual ? 'selected' : ''}>${esc(v.nome)}${v.grupo === 'clonada' ? ' (clonada)' : ` · ${esc(v.grupo)}`}</option>`).join('')}`;
+    return `<option value="" ${atual ? '' : 'selected'}>A mesma escolhida no Estúdio</option>${lista.map((v) => `<option value="${esc(v.id)}" ${v.id === atual ? 'selected' : ''}>${esc(v.nome)}${v.grupo === 'leve' ? ' (Supertonic)' : v.grupo === 'clonada' ? ' (clonada)' : ` · ${esc(v.grupo)}`}</option>`).join('')}`;
   }
   function pintarSeletoresDoChat() {
     $('estudioVozDoChat').innerHTML = opcoesDoSeletorDoChat();
@@ -270,7 +317,7 @@
     }
     document.querySelectorAll('#viewEstudio [data-instalar]').forEach((b) => b.addEventListener('click', async () => {
       const m = est.motores[b.dataset.instalar];
-      if (!confirm(`Instalar o ${m.nome}? Baixa ~${m.gb} GB (Python, PyTorch com CUDA e o modelo na 1ª geração) para:\n${est.pasta}`)) return;
+      if (!confirm(`Instalar o ${m.nome}? Baixa ~${m.gb} GB${b.dataset.instalar === 'supertonic' ? '.' : ` (Python, PyTorch com CUDA e o modelo na 1ª geração) para:\n${est.pasta}`}`)) return;
       b.disabled = true;
       b.textContent = 'Instalando…';
       const r = await api.estudio.instalar(b.dataset.instalar);
@@ -296,12 +343,12 @@
       c.appendChild(d);
       return d;
     };
-    if (motor() === 'qwen' && modo !== 'descrita') {
+    if (m.tamanhos && modo !== 'descrita') {
       const d = campo(`<label for="estudioTamanho">Tamanho do modelo</label><select id="estudioTamanho">${m.tamanhos.map(([id, r]) => `<option value="${id}" ${id === valor('tamanho', '1.7B') ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>`);
       d.querySelector('select').addEventListener('change', (e) => ((dele().tamanho = e.target.value), guardar(), pintarModo()));
     }
     if (modo === 'pronta') {
-      if (valor('tamanho', '1.7B') === '1.7B') {
+      if (motor() === 'qwen' && valor('tamanho', '1.7B') === '1.7B') {
         const i = campo(`<label for="estudioInstrucao">Como falar <span class="dica">(emoção, ritmo, estilo — em qualquer idioma)</span></label><textarea id="estudioInstrucao" rows="2" placeholder="Ex.: animado, como um youtuber; ou: sério e pausado, como um documentário">${esc(valor('instrucao', ''))}</textarea>`);
         i.querySelector('textarea').addEventListener('input', (e) => ((dele().instrucao = e.target.value), guardar()));
       }
@@ -369,6 +416,7 @@
     for (const p of m.parametros) o[p.chave] = valor(p.chave, p.padrao);
     for (const p of est.acabamento) o[p.chave] = escolhas.geral?.[p.chave] ?? p.padrao;
     if (motor() === 'qwen') Object.assign(o, { tamanho: valor('tamanho', '1.7B'), voz: valor('voz', 'ryan') });
+    if (motor() === 'supertonic') o.voz = valor('voz', 'M1');
     o.instrucao = valor('instrucao', motor() === 'omni' ? 'male, middle-aged, moderate pitch' : '');
     if (o.modo === 'clonar') o.vozSalva = escolhas.vozSalva;
     o.nomeDaVoz = vozesDisponiveis().find((v) => v.id === vozAtual())?.nome;
@@ -411,12 +459,13 @@
     $('estudioGerar').disabled = false;
     $('estudioCancelar').hidden = true;
     if (!r.ok) {
-      $('estudioProgresso').textContent = /fechou/.test(r.error || '') ? 'Cancelado.' : `Não deu: ${r.error}`;
+      $('estudioProgresso').textContent = /fechou|interrompida/.test(r.error || '') ? 'Cancelado.' : `Não deu: ${r.error}`;
       return;
     }
     $('estudioProgresso').textContent = r.reaproveitado ? 'Este áudio já estava na biblioteca ✓' : `Pronto ✓ ${r.partes} ${r.partes === 1 ? 'parte' : 'partes'}${aviso}`;
     await resultado(r, o);
     carregarBiblioteca();
+    pintarVozFixa();
   }
 
   /* ------------------------------ biblioteca ------------------------------ */
@@ -618,6 +667,7 @@
     for (const par of est.motores[m].parametros) o[par.chave] = v(par.chave, par.padrao);
     for (const par of est.acabamento) o[par.chave] = escolhas.geral?.[par.chave] ?? par.padrao;
     if (m === 'qwen') Object.assign(o, { tamanho: v('tamanho', '1.7B'), voz: voz.voz || v('voz', 'ryan') });
+    if (m === 'supertonic') o.voz = voz.voz;
     // a voz pronta traz a própria instrução (16/11: a "Narradora" no chat saía com o tom salvo do Estúdio)
     o.instrucao = voz.instrucao || v('instrucao', m === 'omni' ? 'male, middle-aged, moderate pitch' : '');
     if (voz.modo === 'clonar') o.vozSalva = voz.vozSalva;
@@ -638,7 +688,7 @@
   window.estudioVozes = {
     async lista() {
       est ||= await api.estudio.estado();
-      return vozesDisponiveis().map((v) => ({ id: v.id, nome: v.nome, grupo: v.grupo }));
+      return vozesDisponiveis().map((v) => ({ id: v.id, nome: v.grupo === 'leve' ? `${v.nome} (Supertonic)` : v.nome, grupo: v.grupo }));
     },
     atual: () => vozAtual(),
     opcoes(id) {

@@ -141,6 +141,13 @@ class Tesseract {
       .replace(/\n{3,}/g, '\n\n')
       .trim();
   }
+
+  /** As palavras da imagem com a confiança e o lugar de cada uma (TSV): as frases escritas num quadro de vídeo. */
+  lerTsv(arquivo) {
+    const bin = this.localizar();
+    if (!bin || !this.idiomasProntos()) throw new Error('o Tesseract não está instalado (Ajustes → Componentes)');
+    return this.executar(bin, [arquivo, 'stdout', '-l', 'por', '--tessdata-dir', this.tessdata, '--psm', '11', '-c', 'tessedit_create_tsv=1'], { timeoutMs: 60000 });
+  }
 }
 
 module.exports = { Tesseract, IMAGEM, PACOTE };

@@ -80,7 +80,8 @@ function porExtenso(texto) {
   // RTX 5080, 7800X3D: número colado em letra é lido dígito a dígito agrupado ("cinquenta e oitenta"? não —
   // "cinco mil e oitenta" engana): número de modelo de 4+ dígitos vai em pares ("cinquenta, oitenta")
   // só sigla em maiúsculas (RTX 5080) ou letra colada (i7-13700): "de 2026" é ano (27/10: saía "vinte vinte e seis")
-  t = t.replace(/\b([A-Z]{2,}|[A-Za-z]+(?=-?\d))[ -]?(\d{4})\b/g, (m, letras, num) => `${letras} ${numeroPorExtenso(Number(num.slice(0, 2)))} ${num.slice(2) === '00' ? 'cem' : numeroPorExtenso(Number(num.slice(2)))}`);
+  // 13/12: "ABRIL DE 1986" num título é ano, e o RBMK-1000 é "mil" (saíam "dezenove oitenta e seis" e "dez cem")
+  t = t.replace(/\b(?!(?:DE|EM|ANO|DESDE|ABRIL|MAIO|JUNHO|JULHO) )([A-Z]{2,}|[A-Za-z]+(?=-?\d))[ -]?(\d{4})\b/g, (m, letras, num) => `${letras} ${num.endsWith('000') ? numeroPorExtenso(Number(num)) : `${numeroPorExtenso(Number(num.slice(0, 2)))} ${num.slice(2) === '00' ? 'cem' : numeroPorExtenso(Number(num.slice(2)))}`}`);
   // 7800X3D, 9070XT: número de modelo de 4 dígitos colado em letra também vai em pares, como o RTX 5080
   t = t.replace(/\b(\d{4})(?=[A-Z])/g, (m, num) => `${numeroPorExtenso(Number(num.slice(0, 2)))} ${num.slice(2) === '00' ? 'cem' : numeroPorExtenso(Number(num.slice(2)))} `);
   // uma letra sozinha no meio de modelo (28/10): "24H2" → agá, "B580" → bê, "S25" → ésse, "2x6" → xis

@@ -4,7 +4,7 @@
  * Dublagem de vídeo (16/11, fase 2 da "dublagem e legendas" do Davi): link ou arquivo → o vídeo com a fala no idioma
  * escolhido, na voz escolhida do Estúdio. Tudo local, com o que já existe:
  *   1. a legenda (src/legendas) baixa, transcreve com os tempos e traduz;
- *   2. o Estúdio de voz gera uma fala por trecho (EstudioDeVoz.falas, sem juntar);
+ *   2. o Estúdio de voz lê o roteiro de uma vez e o código corta as falas (leitura.js, 13/12); sem o whisper, uma a uma;
  *   3. cada fala entra no tempo do trecho: se passa do espaço até o próximo, acelera (até 1,5×) — encaixar();
  *   4. o ffmpeg mistura a voz nova com o áudio original baixinho por baixo (a música e o ambiente continuam; separar a
  *      voz original da música pediria outro modelo) e grava o vídeo novo, sem refazer a imagem.
@@ -19,6 +19,7 @@ const { legendar, lerSrt, emMs, escreverSrt } = require('../legendas');
 // o fim de cada fala solta devagar (o OmniVoice para seco em ~50 ms) — o mesmo do Estúdio de voz
 const { SOLTAR_DA_FALA: ACABAMENTO } = require('../estudio-de-voz');
 const diretor = require('./diretor');
+const { lerDeUmaVez, gravarWav, NIVEL_DA_VOZ } = require('./leitura');
 
 // idioma da legenda → idioma do Estúdio (o resto: o modelo descobre pelo texto)
 const IDIOMA_DO_ESTUDIO = { pt: 'portuguese', en: 'english', es: 'spanish', fr: 'french', de: 'german', it: 'italian', ja: 'japanese', ko: 'korean', zh: 'chinese', ru: 'russian' };
@@ -30,7 +31,6 @@ const ACELERAR_ATE = 1.15;
  * geração — em dezenas de falas curtas, o timbre muda. Antes das falas, a voz descrita lê UMA frase; todas as falas do
  * vídeo clonam essa frase (a mesma pessoa do começo ao fim). A voz clonada do usuário já é fixa e fica como está.
  */
-const { FRASE_DA_ANCORA } = require('../estudio-de-voz'); // a frase da voz âncora mora no Estúdio
 const FOLGA_MS = 120; // respiro entre uma fala e a próxima
 
 /**
@@ -150,26 +150,40 @@ async function dublar({ entrada, para = 'pt', de = 'auto', voz = {}, fundo = 0.1
   const { mapa: pronuncias } = await diretor.pronuncia(textos, llm);
   // (aspas, parênteses e travessões saem no prepararParte do Estúdio)
   const paraFalar = (lista) => diretor.aplicarPronuncia(lista, pronuncias);
-  let opcoesDaVoz = { ...voz, idioma: IDIOMA_DO_ESTUDIO[para] || 'auto', legenda: false, margem: 0.05, suavizar: 0.05, semente: Number.isFinite(Number(voz.semente)) ? Number(voz.semente) : 1234 };
-  // a voz âncora: uma frase com a voz descrita (ou automática), e as falas clonam essa frase — o timbre não muda
-  let ancora = null;
-  if (comDuracao && voz.modo !== 'clonar') {
-    emitir({ etapa: 'falando', texto: 'Fixando a voz do narrador…' });
-    const frase = FRASE_DA_ANCORA[para] || FRASE_DA_ANCORA.en;
-    const r = await estudio.falas(opcoesDaVoz, [frase]);
-    ancora = path.join(os.tmpdir(), `augpt-ancora-${process.pid}-${Date.now()}.wav`);
-    fs.copyFileSync(r.partes[0].arquivo, ancora);
-    fs.rmSync(r.tmp, { recursive: true, force: true });
-    opcoesDaVoz = { ...opcoesDaVoz, modo: 'clonar', referenciaFixa: { audio: ancora, texto: frase }, instrucao: undefined };
+  // em português, 'auto' como no Estúdio: forçar 'portuguese' sorteava outra voz, e o tom variava 1,7 semitom entre as falas (0,6 com 'auto')
+  let opcoesDaVoz = { ...voz, idioma: (para !== 'pt' && IDIOMA_DO_ESTUDIO[para]) || 'auto', legenda: false, semente: Number.isFinite(Number(voz.semente)) ? Number(voz.semente) : 1234 };
+  let f = null;
+  // 2a. o roteiro lido de uma vez, direto na voz escolhida, com a qualidade do Estúdio (13/12); cada fala é um corte dela
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'augpt-leitura-'));
+  let leitura = null;
+  try {
+    const continuaDe = await estudio.vozFixa(opcoesDaVoz, { para, emitir: (p) => emitir({ etapa: 'falando', texto: p.texto }) });
+    if (continuaDe) opcoesDaVoz = { ...opcoesDaVoz, continuaDe };
+    leitura = await lerDeUmaVez({ ditos: paraFalar(textos), escritos: textos, opcoes: opcoesDaVoz, para, pasta }, { ...deps, emitir: (p) => emitir({ etapa: 'falando', texto: p.texto }) });
+    if (leitura) {
+      f = { tmp: pasta, taxa: leitura.taxa, partes: [] };
+      for (const [i, a] of leitura.falas.entries()) {
+        const arquivo = path.join(pasta, `lida-${i}.wav`);
+        if (a) await gravarWav(ffmpeg, a, f.taxa, arquivo, signal);
+        f.partes.push({ arquivo, segundos: a ? a.length / f.taxa : 0 });
+      }
+    } else {
+      // sem o whisper: fala a fala, na mesma voz fixa
+      // no ritmo natural do modelo (18/11: a duração forçada em todas dava fala corrida e os ruídos do OmniVoice)
+      emitir({ etapa: 'falando', texto: `Gerando as falas… 0/${segs.length}` });
+      f = await estudio.falas(opcoesDaVoz, paraFalar(textos), {
+        emitir: (p) => emitir({ etapa: 'falando', texto: p.parte ? `Gerando as falas… ${p.parte}/${p.de || segs.length}` : `Gerando as falas… ${p.texto || ''}`.trim() }),
+      });
+    }
+  } catch (err) {
+    fs.rmSync(pasta, { recursive: true, force: true });
+    throw err;
   }
-  // 2a. no ritmo natural do modelo (18/11: a duração forçada em todas dava fala corrida e os ruídos do OmniVoice)
-  emitir({ etapa: 'falando', texto: `Gerando as falas… 0/${segs.length}` });
-  const f = await estudio.falas(opcoesDaVoz, paraFalar(textos), {
-    emitir: (p) => emitir({ etapa: 'falando', texto: p.parte ? `Gerando as falas… ${p.parte}/${p.de || segs.length}` : `Gerando as falas… ${p.texto || ''}`.trim() }),
-  });
   /** Troca as falas `idx` pelas geradas de novo (com `duracoes` só no último recurso). */
   const refazer = async (idx, { duracoes = null } = {}) => {
-    const de2 = await estudio.falas(opcoesDaVoz, paraFalar(idx.map((i) => textos[i])), duracoes ? { duracoes } : {});
+    const novas = paraFalar(idx.map((i) => textos[i]));
+    const extras = duracoes ? { duracoes } : {};
+    const de2 = await (leitura ? leitura.refazer(novas, extras) : estudio.falas(opcoesDaVoz, novas, extras));
     idx.forEach((i, k) => {
       const novo = path.join(f.tmp, `refeita-${i}-${Date.now()}.wav`);
       fs.copyFileSync(de2.partes[k].arquivo, novo);
@@ -177,6 +191,8 @@ async function dublar({ entrada, para = 'pt', de = 'auto', voz = {}, fundo = 0.1
     });
     fs.rmSync(de2.tmp, { recursive: true, force: true });
   };
+  const perdidas = leitura ? leitura.falas.flatMap((a, i) => (a ? [] : [i])) : [];
+  if (perdidas.length) await refazer(perdidas);
   // 2b. a que não coube nem com 1,25×: o Qwen encurta na medida do que sobrou e ela é gerada de novo, no ritmo natural
   const apertadas = () => f.partes.map((p, i) => ({ i, razao: (p.segundos * 1000) / alvos[i] })).filter((x) => x.razao > ACELERAR_ATE);
   let lista = apertadas();
@@ -264,26 +280,28 @@ async function dublar({ entrada, para = 'pt', de = 'auto', voz = {}, fundo = 0.1
     } catch {
       /* só um registro */
     }
-    const voz16 = path.join(f.tmp, 'voz.raw');
-    fs.writeFileSync(voz16, Buffer.from(faixa.buffer));
+    // a voz no nível do Estúdio (−16 LUFS; antes ia como saía do modelo, perto de −22)
+    const voz16 = path.join(f.tmp, 'voz.wav');
+    await gravarWav(ffmpeg, faixa, f.taxa, path.join(f.tmp, 'faixa.wav'), signal);
+    await rodar(ffmpeg, ['-y', '-i', path.join(f.tmp, 'faixa.wav'), '-af', NIVEL_DA_VOZ, '-ar', '48000', '-c:a', 'pcm_s16le', voz16], { signal });
     // 4. o vídeo novo: a imagem copiada, a voz nova e o original baixinho por baixo
     emitir({ etapa: 'gravando', texto: 'Gravando o vídeo dublado…' });
     const base = leg.video.replace(/\.[^.]+$/, '');
     const saida = `${base}.dublado.${para}.mp4`;
     const comFundo = !separado && Number(fundo) > 0 && (await temAudio(ffmpeg, leg.video));
-    const voz = ['-f', 's16le', '-ar', String(f.taxa), '-ac', '1', '-i', voz16];
+    const voz = ['-i', voz16];
     const args = separado
       // 18/11: o fundo com o chiado limpo (afftdn) e abaixando ~12 dB enquanto alguém fala — a voz nova e a original (o que
       // sobra dela no fundo fica abafado; é o "ducking" das dublagens)
       ? ['-y', '-i', leg.video, ...voz, '-i', soFundo, ...(vozOriginal && fs.existsSync(vozOriginal) ? ['-i', vozOriginal] : []), '-filter_complex', vozOriginal && fs.existsSync(vozOriginal)
-        ? '[2:a]aresample=48000,afftdn=nf=-30:tn=1[f0];[1:a]aresample=48000,asplit=2[v][vs];[3:a]aresample=48000,pan=mono|c0=0.5*c0+0.5*c1[vo];[vs][vo]amix=inputs=2:normalize=0[sc];[f0][sc]sidechaincompress=threshold=0.015:ratio=6:attack=15:release=450:level_sc=2[fd];[fd][v]amix=inputs=2:duration=first:normalize=0[a]'
-        : '[2:a]aresample=48000,afftdn=nf=-30:tn=1[f0];[1:a]aresample=48000,asplit=2[v][vs];[f0][vs]sidechaincompress=threshold=0.015:ratio=6:attack=15:release=450[fd];[fd][v]amix=inputs=2:duration=first:normalize=0[a]', '-map', '0:v', '-map', '[a]']
+        ? '[2:a]aresample=48000,afftdn=nf=-30:tn=1[f0];[1:a]aresample=48000,asplit=2[v][vs];[3:a]aresample=48000,pan=mono|c0=0.5*c0+0.5*c1[vo];[vs][vo]amix=inputs=2:normalize=0[sc];[f0][sc]sidechaincompress=threshold=0.015:ratio=6:attack=15:release=450:level_sc=2[fd];[fd][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.9:level=0[a]'
+        : '[2:a]aresample=48000,afftdn=nf=-30:tn=1[f0];[1:a]aresample=48000,asplit=2[v][vs];[f0][vs]sidechaincompress=threshold=0.015:ratio=6:attack=15:release=450[fd];[fd][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.9:level=0[a]', '-map', '0:v', '-map', '[a]']
       : comFundo
-      ? ['-y', '-i', leg.video, ...voz, '-filter_complex', `[0:a]volume=${Number(fundo)}[f];[1:a]aresample=48000[v];[f][v]amix=inputs=2:duration=first:normalize=0[a]`, '-map', '0:v', '-map', '[a]']
+      ? ['-y', '-i', leg.video, ...voz, '-filter_complex', `[0:a]volume=${Number(fundo)}[f];[1:a]aresample=48000[v];[f][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.9:level=0[a]`, '-map', '0:v', '-map', '[a]']
       // a faixa de voz acaba na última fala: o apad completa com silêncio até o fim do vídeo (sem ele, o -shortest cortava
       // o vídeo ali — a música do fim sumia)
       : ['-y', '-i', leg.video, ...voz, '-filter_complex', '[1:a]aresample=48000,apad[a]', '-map', '0:v', '-map', '[a]', '-shortest'];
-    await rodar(ffmpeg, [...args, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', saida], { signal });
+    await rodar(ffmpeg, [...args, '-c:v', 'copy', '-c:a', 'aac', '-aac_coder', 'fast', '-b:a', '192k', '-movflags', '+faststart', saida], { signal });
     emitir({ etapa: 'pronto', texto: 'Pronto ✓' });
     return {
       saida, video: leg.video, srt: leg.srt, idiomaFalado: leg.idiomaFalado, falas: segs.length, semVozOriginal: separado, faltaram: leg.faltaram || 0,
@@ -295,7 +313,7 @@ async function dublar({ entrada, para = 'pt', de = 'auto', voz = {}, fundo = 0.1
     if (process.env.DEPURAR_DUBLAGEM) fs.writeFileSync(path.join(f.tmp, 'falas.json'), JSON.stringify(segs.map((s, i) => ({ i, inicio: s.inicio, texto: textos[i], arquivo: f.partes[i]?.arquivo, segundos: f.partes[i]?.segundos })), null, 1)), console.error('[dublagem] falas em', f.tmp);
     else fs.rmSync(f.tmp, { recursive: true, force: true });
     if (pastaDoFundo) fs.rmSync(pastaDoFundo, { recursive: true, force: true });
-    if (ancora) fs.rmSync(ancora, { force: true });
+    if (!process.env.DEPURAR_DUBLAGEM) fs.rmSync(pasta, { recursive: true, force: true });
   }
 }
 
