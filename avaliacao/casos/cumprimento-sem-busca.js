@@ -34,4 +34,16 @@ module.exports = [
       ];
     },
   },
+  {
+    nome: 'agradecer com "ajudou muito" não pesquisa (14/12: o Gemma 4 12B pesquisava em 2 de 5)',
+    tipo: 'unidade',
+    executar() {
+      const nucleo = require('../../src/agent/nucleo');
+      const busca = (p) => nucleo.lerEntendimento('{"precisa_buscar": false, "conversa": false}', p).precisaBuscar;
+      return [
+        ...['obrigado, ajudou muito!', 'Valeu, me ajudou demais'].map((t) => !busca(t) || `devia ficar sem busca: ${t}`),
+        ...['obrigado, e quem ganhou o jogo?', 'quem ajudou muito o Brasil na guerra?'].map((t) => busca(t) || `devia buscar: ${t}`),
+      ];
+    },
+  },
 ];

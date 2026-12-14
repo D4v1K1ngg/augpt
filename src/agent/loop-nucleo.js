@@ -27,6 +27,9 @@ const { protegerGraficos } = require('./nucleo/graficos');
 const catalogo = require('./capacidades');
 const rotas = require('./rotas-do-codigo');
 const { jogoDoTexto } = require('../rede/rotas');
+
+// a mesma busca e as mesmas opções (14/12: era /s+/ — a letra "s", não o espaço —, e "rtx 5080s" recebia o resultado da "rtx 5080")
+const chaveDaBusca = (q, opcoes = {}) => JSON.stringify([String(q).toLowerCase().replace(/\s+/g, ' ').trim(), opcoes.categoria || '', opcoes.periodo || '', opcoes.idioma || '', opcoes.pular || []]);
 const { gerarPdf } = require('../formatos/pdf-escrita');
 const { YtDlp, pareceMudancaDoYouTube, idDoVideo } = require('../ytdlp');
 const { Tesseract } = require('../tesseract');
@@ -164,7 +167,7 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
   // preço). Mesma consulta e mesmas opções → o mesmo resultado; consultas só parecidas continuam separadas
   const buscasDaPergunta = new Map();
   const buscarUmaVez = (q, opcoes) => {
-    const chave = JSON.stringify([String(q).toLowerCase().replace(/s+/g, ' ').trim(), opcoes.categoria || '', opcoes.periodo || '', opcoes.idioma || '', opcoes.pular || []]);
+    const chave = chaveDaBusca(q, opcoes);
     if (!buscasDaPergunta.has(chave)) buscasDaPergunta.set(chave, search.buscar(q, opcoes).then(anotarBusca));
     return buscasDaPergunta.get(chave);
   };
@@ -658,4 +661,4 @@ async function responderPeloNucleo({ objetivo, conversa: conversaCrua, imagens: 
   }
 }
 
-module.exports = { responderPeloNucleo, sitePulado, anotarLeitura };
+module.exports = { responderPeloNucleo, chaveDaBusca, sitePulado, anotarLeitura };

@@ -105,4 +105,16 @@ module.exports = [
       return r;
     },
   },
+  {
+    nome: 'a mesma busca uma vez só: espaço e maiúscula não contam, a letra "s" conta (14/12: "rtx 5080s" recebia o resultado da "rtx 5080")',
+    tipo: 'unidade',
+    executar() {
+      const { chaveDaBusca: k } = require('../../src/agent/loop-nucleo');
+      return [
+        k('RTX  5080 ') === k('rtx 5080') || 'espaço e maiúscula',
+        k('rtx 5080s') !== k('rtx 5080') || 'a letra s',
+        k('rtx 5080', { categoria: 'news' }) !== k('rtx 5080') || 'as opções',
+      ];
+    },
+  },
 ];

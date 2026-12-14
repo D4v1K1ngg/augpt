@@ -114,6 +114,9 @@ function pedidoDeEntendimento({ pergunta, conversa = [], hoje }) {
   const dicaDoPronome = anterior && temPronome ? `\nATENÇÃO: a última mensagem usa pronome ("ela", "dele", "isso"…). Ele se refere ao assunto da mensagem MAIS RECENTE do usuário antes desta — "${String(anterior).slice(0, 200)}" —, não ao começo da conversa. Use esse assunto na "pergunta" reescrita e nas "buscas".\n` : '';
   // 10/11: as regras fixas vêm PRIMEIRO e o que muda (data, conversa, mensagem) no FIM — o Ollama reaproveita o
   // começo igual entre uma pergunta e outra (antes a mensagem entrava na posição 85 de 10.500: 1% reaproveitado)
+  // 14/12: "como otimizar o Windows" sai com precisa_buscar false e sem "buscas" (o código pesquisa do mesmo jeito). NÃO
+  // "corrigir" só isto: pedindo as buscas a etapa acertou 60 de 60, mas a resposta piorou — gabarito 77 → 64 de 122, e
+  // 119 → 101 de 182 sem o atalho da leitura —, porque o pesquisador faz menos rodadas (Gemma 4 12B, 56 pesquisas)
   return `Você vai ler uma conversa e a ÚLTIMA MENSAGEM do usuário (elas vêm no fim, depois das regras).
 
 Responda SÓ com um JSON:
@@ -175,7 +178,7 @@ const PERGUNTA_DE_SUPORTE = /(?<![a-zà-ú])(como (atualizar|configurar|ativar|d
 // SEM_BUSCA não fecha depois de letra acentuada ("e aí", "olá"); aqui o texto vem sem acento. Depois do
 // cumprimento, só conversa ("tudo bem", "como vai", o nome) — "e aí, quem ganhou o jogo?" continua buscando.
 // 30/10: "está aí?", "tá me ouvindo?" — conferir se o Jarvis está lá também é só conversa
-const SO_CUMPRIMENTO = /^(oi+|ola|opa|eae|e ai|eai|hey|ei|alo|(?:voce |vc )?(?:esta|ta) (?:ai|ainda ai|me ouvindo|me escutando)|bom dia|boa tarde|boa noite|tudo bem|tudo bom|como vai|como voce esta|obrigad[oa]|muito obrigad[oa]|valeu|vlw|blz|beleza|show|perfeito|otimo|legal|massa|top|entendi|ok|okay|certo|tchau|ate mais|falou)( (e )?(tudo bem|tudo bom|tudo certo|como vai|como voce esta|como vc ta|como vc esta|beleza|blz|augpt|gpt|jarvis|amigo|cara|mano|pessoal|meu (amigo|chapa)))*$/;
+const SO_CUMPRIMENTO = /^(oi+|ola|opa|eae|e ai|eai|hey|ei|alo|(?:voce |vc )?(?:esta|ta) (?:ai|ainda ai|me ouvindo|me escutando)|bom dia|boa tarde|boa noite|tudo bem|tudo bom|como vai|como voce esta|obrigad[oa]|muito obrigad[oa]|valeu|vlw|blz|beleza|show|perfeito|otimo|legal|massa|top|entendi|ok|okay|certo|tchau|ate mais|falou)( ?,? ?(?:me |isso )?(?:ajudou|ajudaram)(?: (?:muito|bastante|demais|mesmo))?)?( (e )?(tudo bem|tudo bom|tudo certo|como vai|como voce esta|como vc ta|como vc esta|beleza|blz|augpt|gpt|jarvis|amigo|cara|mano|pessoal|meu (amigo|chapa)))*$/;
 // o que o AuGPT sabe de você (27/10, teste de abertura: "qual é o meu nome?" às vezes pesquisava na web e
 // respondia sem o nome guardado) — a resposta está na memória, não na internet
 const SOBRE_MIM = /^\s*(qual (é|e) o meu nome|como (é que )?(eu )?me chamo|quem sou eu|voc[eê] sabe (o )?meu nome|voc[eê] lembra (do )?meu nome|what'?s my name)\s*[?!.]*\s*$/i;
