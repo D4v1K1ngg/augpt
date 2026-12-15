@@ -176,4 +176,17 @@ module.exports = [
       return [/<li value="13">.*<li value="16">/s.test(html) || `números: ${html}`];
     },
   },
+  {
+    nome: '"placa de vídeo" não é pedido de vídeos do YouTube; "vídeos sobre a placa de vídeo" continua sendo (14/12)',
+    tipo: 'unidade',
+    executar() {
+      const { semFontesForaDoAssunto } = require('../../src/agent/nucleo');
+      // o vídeo fora do assunto só fica entre as fontes quando a pergunta pede vídeos
+      const fica = (q) => semFontesForaDoAssunto(q, [{ f: { titulo: q, trechos: [q] }, semelhanca: 0.9 }, { f: { titulo: 'Receita de bolo', trechos: ['farinha e ovos'], video: true }, semelhanca: 0.05 }]).some((x) => x.f.video);
+      return [
+        ...['qual a diferença entre a memória GDDR7 e a LPDDR nas placas de vídeo ?', 'qual placa de video comprar?', 'como atualizar o driver de vídeo?', 'melhor programa de edição de vídeo', 'quanto de memória de vídeo eu preciso?', 'qual o melhor video game?'].map((q) => !fica(q) || `não pediu vídeos: ${q}`),
+        ...['me mostre vídeos sobre a placa de vídeo RTX 5080', 'resumo desse vídeo', 'o que o youtube fala da placa de vídeo?', 'tem algum vídeo de edição?'].map((q) => fica(q) || `pediu vídeos: ${q}`),
+      ];
+    },
+  },
 ];

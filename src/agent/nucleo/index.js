@@ -422,6 +422,12 @@ function comDecisao(ent, d, { limiar = 0.6, webSim = 0.8, webNao = 0.2 } = {}) {
   return { ent: novo, mudou };
 }
 
+// 14/12: "quais cuidados ter antes de comprar um carro usado?" é guia, não escolha de produto — como produto, a pesquisa ia
+// atrás de opções, fóruns e listas de venda (e trazia até tópico de PC usado)
+const CUIDADOS_DE_COMPRA = /(?<![a-zà-ú])(cuidados?|checklist|o que (eu )?(devo |preciso |tenho que )?(olhar|verificar|conferir|checar|observar|avaliar|analisar)|como (evitar|n[ãa]o cair em) (golpes?|fraudes?|problemas?))(?![a-zà-ú])/i;
+const PEDE_ESCOLHA = /(?<![a-zà-ú])(melhor(es)?|recomend[a-zà-ú]*|indi(que|ca|car)|sug(ere|ira|erir|est[ãa]o|est[õo]es)|top \d+|onde comprar|qual (comprar|escolher|modelo|marca)|quais (comprar|escolher|modelos|marcas)|at[ée] (r\$|\d))(?![a-zà-ú])/i;
+const cuidadosDeCompra = (pergunta) => CUIDADOS_DE_COMPRA.test(String(pergunta || '')) && !PEDE_ESCOLHA.test(String(pergunta || ''));
+
 function lerEntendimento(texto, pergunta, { comImagem = false } = {}) {
     // questão de prova de direito pesquisa sempre (30/10: sem fontes, o modelo citou artigo de lei que parecia inventado)
     const provaDeDireito = QUESTAO_DE_PROVA(String(pergunta || '')) && /\b(lei|leis|art(igo)?s?\.?\s*\d|estatuto|oab|c[oó]digo (civil|penal|de processo|de defesa)|constitui[cç][aã]o|jurisprud\w*|s[uú]mula|stf|stj)\b/i.test(String(pergunta || ''));
@@ -447,7 +453,7 @@ function lerEntendimento(texto, pergunta, { comImagem = false } = {}) {
       conversa,
       explicacao,
       // análise e previsão de preço não é pedido de produto (2/11): sem os cartões de compra
-      produto: j.produto === true && !ehAnaliseDePreco(pergunta),
+      produto: j.produto === true && !ehAnaliseDePreco(pergunta) && !cuidadosDeCompra(pergunta),
       criarImagem: (j.criar_imagem === true && !pedeVisual(pergunta) && !pedeGrafico(pergunta)) || pedeImagem(pergunta),
       atual: precisaBuscar && (j.muda_com_o_tempo === true || PISTA_DE_ATUAL.test(pergunta)),
       sobreOUsuario: j.sobre_o_usuario === true || PISTA_DO_USUARIO.test(pergunta),
@@ -1411,13 +1417,17 @@ function semFontesForaDoAssunto(pergunta, ordenados) {
   if (ordenados.length < 2) return ordenados;
   // 25/10 (no app): "resumo desse vídeo <link>" descartava o próprio vídeo do link — a pergunta não tem
   // palavras do conteúdo. O que o usuário mandou nunca sai; e quem pede vídeos recebe os vídeos.
-  const fica = (it) => it.f?.doUsuario || (it.f?.video && PEDE_VIDEOS.test(pergunta));
+  const fica = (it) => it.f?.doUsuario || (it.f?.video && PEDE_VIDEOS.test(semVideoNoNome(pergunta)));
   const garantidas = ordenados.filter(fica);
   const referencia = Math.max(...ordenados.map((it) => (typeof it.semelhanca === 'number' ? it.semelhanca : -Infinity)));
   const resto = semFontesForaDoAssuntoSemGarantia(pergunta, ordenados.filter((it) => !fica(it)), garantidas.length > 0, referencia);
   return ordenados.filter((it) => garantidas.includes(it) || resto.includes(it));
 }
 const PEDE_VIDEOS = /\b(v[ií]deos?|youtube|shorts?)\b/i;
+// 14/12: "GDDR7 e LPDDR nas placas de vídeo" contava como pedido de vídeos (a resposta abria com "não tenho como ver
+// vídeos" e os do YouTube entravam nas fontes) — aqui "vídeo" é parte do nome de outra coisa
+const VIDEO_NO_NOME = /(?<![a-zà-ú])(placas?|mem[óo]rias?|chips?|drivers?|cabos?|portas?|conex(ão|ões|ao|oes)|sa[íi]das?|entradas?|sinal|sinais|edi[çc](ão|ões|ao|oes)|editor(es)?|editar|chamadas?|c[âa]meras?|cart(ão|ões|ao|oes)) (\w+ )?(de |da |do )?v[íi]deos?(?![a-zà-ú])|(?<![a-zà-ú])v[íi]deo[ -]?games?(?![a-zà-ú])/gi;
+const semVideoNoNome = (t) => String(t || '').replace(VIDEO_NO_NOME, ' ');
 
 function semFontesForaDoAssuntoSemGarantia(pergunta, ordenados, temGarantidas = false, referencia = -Infinity) {
   if (!ordenados.length || (ordenados.length < 2 && !temGarantidas)) return ordenados;
@@ -1918,7 +1928,7 @@ async function materialDaEscrita(pergunta, fontes, { embed, limite = 14000, emit
   for (const it of ordenados) {
     const texto = String(it.texto).slice(0, 3500);
     if (total + texto.length > limite && usados.length >= 4) break;
-    usados.push({ ...it.f, conteudo: texto });
+    usados.push({ ...it.f, conteudo: texto, ordemNoMaterial: usados.length });
     total += texto.length;
   }
   return usados.sort((a, b) => a.n - b.n);
@@ -2186,7 +2196,9 @@ function listasSoParaComprar(usadas = []) {
   const lista = (f) => ehLoja(f.url) || f.tipoFonte === 'loja' || tipoDaFonte(f) === 'lista de afiliado';
   const outras = usadas.filter((f) => !lista(f));
   if (outras.length < 2) return usadas;
-  return [...outras, ...usadas.filter(lista).slice(0, MAXIMO_DE_LISTAS).map((f) => ({ ...f, lista: true }))];
+  // 14/12: as mais ligadas à pergunta, não as de menor número ("cuidados ao comprar um carro usado" ficava com a ficha do
+  // Voyage e perdia o checklist): 6 pesquisas gravadas × 2, gabarito 71 → 85 de 124 com o mesmo tanto de texto
+  return [...outras, ...usadas.filter(lista).sort((a, b) => (a.ordemNoMaterial ?? 0) - (b.ordemNoMaterial ?? 0)).slice(0, MAXIMO_DE_LISTAS).map((f) => ({ ...f, lista: true }))];
 }
 const REGRA_DE_LISTA = '\n- Fonte com lista="sim" é anúncio de loja ou ranking de site de compras/afiliado: use só para preço, disponibilidade, loja no Brasil e ficha técnica (o que vem na caixa, os números do fabricante). NÃO escolha nem ordene as opções por ela, e NÃO use o que ela promete para dizer se o produto é bom para o uso ("projetado para jogos", "áudio espacial preciso", "mais drivers, mais precisão" é o vendedor falando) — se é bom vem de quem usa (fóruns, Reddit) e de quem mede (testes); produto que só a lista cita não entra.';
 /*
@@ -2889,7 +2901,7 @@ async function responder({ pergunta, conversa = [], modo = 'automatico', tamanho
   const cruzamento = comCruzamento ? await cruzarFontes(ent.pergunta || pergunta, usadas, { chamar, signal: deps.signal, noticia: Boolean(ent.atual) }) : '';
   if (comCruzamento) etapa('cruzamento', inicioDoCruzamento);
   // 16/10: sem o yt-dlp, "pesquise vídeos no youtube" saiu como "realizei uma pesquisa no YouTube" — não houve
-  const semVideos = /\b(youtube|v[ií]deos?)\b/i.test(pergunta) && !(typeof deps.buscarNoYoutube === 'function');
+  const semVideos = /\b(youtube|v[ií]deos?)\b/i.test(semVideoNoNome(pergunta)) && !(typeof deps.buscarNoYoutube === 'function');
   emit('redigindo', { fontes: usadas.length });
   const preferencias = typeof deps.preferencias === 'function' ? String((await Promise.resolve(deps.preferencias(ent.pergunta || pergunta)).catch(() => '')) || '') : '';
   const mensagens = [
@@ -3068,4 +3080,4 @@ async function responder({ pergunta, conversa = [], modo = 'automatico', tamanho
   return { vista, texto, fontes: lista, entendimento: ent, buscou: fontes.length > 0, produto: ent.produto, avaliado, assuntos: ent.assuntos || [], modo: modoUsado, anosSemFonte: conferido.faltam, fatosSemFonte: conferido.fatosSemFonte || [], reescrita: conferido.reescrita || null, afirmacoes: conferido.afirmacoes || null };
 }
 
-module.exports = { ofertasParaOModelo, medirDeps, REGRA_DE_TIPO, perfilDaPergunta, classeDaFonte, PESOS_DO_PERFIL, avaliaUmProduto, formatoDoVeredito, listasSoParaComprar, blocoDeFontes, mesmoModelo, pareceModelo, blocoDeFontes, buscaPeloLink, LEITURAS_DO_APP, separarCartoes, questionarioNaResposta, PEDE_QUIZ, PEDE_QUESTIONARIO, INSTRUCAO_DE_QUESTIONARIO, pedeRecomendacao, comAjustesDeImagem, citadosNaComunidade, blocoDaComunidade, comunidadePrimeiro, consultaCurta, comDecisao, decisaoDoDecisor, PERGUNTAS_DO_DECISOR, modelosCitados, conferirCamposDoProduto, semOpcoesContraOsCriterios, blocoDosCriterios, cruzarFontes, pautaDaEscrita, anotarPaginas, usaComoFerramenta, PISTA_DO_USUARIO, acaoValida, opcoesPedidas, avisoDeCautela, questaoDeProva: (t) => QUESTAO_DE_PROVA(String(t || "")), contradicoesComAsFontes, corrigirAfirmacoes, pedeATela, soCumprimento, soSobreAImagem, tamanhoNaMedida, comCredibilidade, listaParaOModelo, pedeVisual, comoVisual, conferirFatos, precisaReescrever, assuntoConcreto, regrasDoModo, conferirEntendimento, semImagens, blocoDeFontes, temPistaDeProduto, conferirResposta, listaDeBuscas, MODOS, podeFicarSemBusca, pedeImagem, lerPrompt, lerRevisao, pedidoDeVisao, responder, pesquisar, materialDaEscrita, semFontesForaDoAssunto, padraoDoProduto, conferirAnos, pedidoDeEntendimento, lerEntendimento, sistemaDoPesquisador, sistemaDoEscritor, FERRAMENTAS, FERRAMENTAS_DO_YOUTUBE, RODADAS };
+module.exports = { listasSoParaComprar, semVideoNoNome, ofertasParaOModelo, medirDeps, REGRA_DE_TIPO, perfilDaPergunta, classeDaFonte, PESOS_DO_PERFIL, avaliaUmProduto, formatoDoVeredito, listasSoParaComprar, blocoDeFontes, mesmoModelo, pareceModelo, blocoDeFontes, buscaPeloLink, LEITURAS_DO_APP, separarCartoes, questionarioNaResposta, PEDE_QUIZ, PEDE_QUESTIONARIO, INSTRUCAO_DE_QUESTIONARIO, pedeRecomendacao, comAjustesDeImagem, citadosNaComunidade, blocoDaComunidade, comunidadePrimeiro, consultaCurta, comDecisao, decisaoDoDecisor, PERGUNTAS_DO_DECISOR, modelosCitados, conferirCamposDoProduto, semOpcoesContraOsCriterios, blocoDosCriterios, cruzarFontes, pautaDaEscrita, anotarPaginas, usaComoFerramenta, PISTA_DO_USUARIO, acaoValida, opcoesPedidas, avisoDeCautela, questaoDeProva: (t) => QUESTAO_DE_PROVA(String(t || "")), contradicoesComAsFontes, corrigirAfirmacoes, pedeATela, soCumprimento, soSobreAImagem, tamanhoNaMedida, comCredibilidade, listaParaOModelo, pedeVisual, comoVisual, conferirFatos, precisaReescrever, assuntoConcreto, regrasDoModo, conferirEntendimento, semImagens, blocoDeFontes, temPistaDeProduto, conferirResposta, listaDeBuscas, MODOS, podeFicarSemBusca, pedeImagem, lerPrompt, lerRevisao, pedidoDeVisao, responder, pesquisar, materialDaEscrita, semFontesForaDoAssunto, padraoDoProduto, conferirAnos, pedidoDeEntendimento, lerEntendimento, sistemaDoPesquisador, sistemaDoEscritor, FERRAMENTAS, FERRAMENTAS_DO_YOUTUBE, RODADAS };

@@ -46,4 +46,19 @@ module.exports = [
       ];
     },
   },
+  {
+    nome: '"cuidados ao comprar X" é guia, e as listas que ficam são as mais ligadas à pergunta (14/12, carro usado: 71 → 85 de 124 pontos)',
+    tipo: 'unidade',
+    executar() {
+      const { lerEntendimento, listasSoParaComprar } = require('../../src/agent/nucleo');
+      const produto = (p) => lerEntendimento('{"precisa_buscar": true, "produto": true}', p).produto;
+      const f = (n, tipoFonte, ordemNoMaterial) => ({ n, url: `https://site${n}.com/`, tipoFonte, ordemNoMaterial });
+      const ficou = listasSoParaComprar([f(1, 'comunidade', 0), f(2, 'teste', 1), f(5, 'afiliado', 4), f(7, 'afiliado', 3), f(8, 'afiliado', 2)]).map((x) => x.n);
+      return [
+        ...['quais cuidados eu devo ter antes de comprar um carro usado?', 'o que olhar ao comprar um notebook usado?', 'como evitar golpes ao comprar celular na OLX?'].map((p) => !produto(p) || `é guia: ${p}`),
+        ...['Qual o melhor mouse até R$ 300?', 'quais os melhores celulares e o que devo avaliar?', 'fone de ouvido dunu titan s'].map((p) => produto(p) || `é produto: ${p}`),
+        ficou.join() === '1,2,8,7' || `listas: ${ficou}`,
+      ];
+    },
+  },
 ];
