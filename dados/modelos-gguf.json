@@ -1,5 +1,5 @@
 {
-  "gerado": "2026-12-09",
+  "gerado": "2026-12-16",
   "modelos": [
     {
       "id": "qwen3.5:27b",
@@ -243,6 +243,45 @@
       ]
     },
     {
+      "id": "gemma4:12b-it-qat",
+      "parametros": {
+        "temperature": 1,
+        "top_k": 64,
+        "top_p": 0.95
+      },
+      "nome": "Gemma 4 12B",
+      "grupo": "conversa",
+      "placaGB": 10,
+      "recursos": [
+        "vê imagens"
+      ],
+      "resumo": "O modelo em que o AuGPT é medido hoje, para placas de 10 a 16 GB: o melhor equilíbrio entre qualidade e velocidade (176 tokens/s com o acelerador numa RTX 5070 Ti).",
+      "fonte": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf",
+      "bytes": 7616121952,
+      "arquivos": [
+        {
+          "arquivo": "gemma-4-12b-it-qat-q4_0.gguf",
+          "url": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/main/gemma-4-12b-it-qat-q4_0.gguf",
+          "bytes": 6975879296,
+          "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b"
+        },
+        {
+          "arquivo": "gemma4-12b-it-qat-visao.gguf",
+          "url": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/main/mmproj-gemma-4-12b-it-qat-q4_0.gguf",
+          "bytes": 175115616,
+          "sha256": "cb018338a7538a9814d994bfe54644c71eb7ed54e31eae2f721e45fd3c260da7",
+          "visao": true
+        },
+        {
+          "arquivo": "gemma4-12b-it-qat-acelerador.gguf",
+          "url": "https://huggingface.co/Janvitos/gemma-4-12B-it-qat-assistant-MTP-Q8_0-GGUF/resolve/main/gemma-4-12B-it-qat-assistant-MTP-Q8_0.gguf",
+          "bytes": 465127040,
+          "sha256": "13331068b6af643c3dc75e619373b674c1f75a1958e7c82e2020d96a17c63809",
+          "rascunho": true
+        }
+      ]
+    },
+    {
       "id": "gemma4:26b-a4b-it-qat",
       "parametros": {
         "temperature": 1,
@@ -351,13 +390,20 @@
       "recursos": [],
       "resumo": "A voz do AuGPT: conversa com você enquanto o modelo principal pesquisa, só no processador (~2 GB de RAM, ~1 s por fala).",
       "fonte": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf",
-      "bytes": 3349516256,
+      "bytes": 3447351712,
       "arquivos": [
         {
           "arquivo": "gemma-4-E2B_q4_0-it.gguf",
           "url": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/main/gemma-4-E2B_q4_0-it.gguf",
           "bytes": 3349516256,
           "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
+        },
+        {
+          "arquivo": "gemma4-e2b-it-qat-acelerador.gguf",
+          "url": "https://huggingface.co/amaranus/Gemma-4-E2B-it-qat-assistant-MTP-Q8_0-GGUF/resolve/main/gemma-4-E2B-it-qat-assistant-MTP-Q8_0.gguf",
+          "bytes": 97835456,
+          "sha256": "010aaee0a6ec999d12c8df98c2d0df0fd372fc08a6866d172aecd08135fd7836",
+          "rascunho": true
         }
       ]
     },

@@ -1,5 +1,31 @@
 [
   {
+    "versao": "0.52.0",
+    "data": "2026-12-16",
+    "pt": {
+      "titulo": "Editor IA, narração de vídeos e o Gemma 4 12B mais rápido",
+      "itens": [
+        "**Editor IA no Studio IA:** monte vídeos conversando. A IA analisa os arquivos (cenas, falas, silêncios, volume, onde está a pessoa), propõe a montagem e cada pedido vira uma ação na linha do tempo, com várias trilhas, efeitos, transições, textos, música que abaixa sob a fala e exportação em 16:9, 9:16 ou 1:1.",
+        "**Narrar um vídeo:** a IA lê as frases da imagem ou escreve o roteiro, e a voz entra no tempo do vídeo. Um texto colado vira uma frase por parágrafo.",
+        "**Voz fixa no Estúdio:** a voz descrita nasce uma vez e fica a mesma em todos os textos, com Ouvir, Sortear outra e Voltar à anterior. A leitura não pula frases: o Whisper confere e relê as que faltaram.",
+        "**Ver vídeos no chat:** o Qwen3-VL vê os quadros e o Whisper marca as falas no tempo.",
+        "**Gemma 4 12B no catálogo, com o acelerador:** o 12B (o modelo em que o AuGPT é medido) entra na lista de downloads com o acelerador MTP junto: 97 → 176 tokens/s numa RTX 5070 Ti. O E2B também ganha o seu (296 → 342 tokens/s).",
+        "**Pesquisa:** nas perguntas de compra ficam as listas mais ligadas à pergunta; \"cuidados ao comprar\" vira um guia; \"placa de vídeo\" não é mais pedido de vídeo do YouTube; \"obrigado, ajudou muito\" não pesquisa; duas buscas parecidas (RTX 5080 e 5080S) não se confundem mais."
+      ]
+    },
+    "en": {
+      "titulo": "AI Editor, video narration and a faster Gemma 4 12B",
+      "itens": [
+        "**AI Editor in AI Studio:** edit videos by chatting. The AI analyzes your files (scenes, speech, silences, loudness, where the person is), proposes a cut, and each request becomes an action on the timeline, with multiple tracks, effects, transitions, titles, music that ducks under speech and export in 16:9, 9:16 or 1:1.",
+        "**Narrate a video:** the AI reads the sentences on screen or writes the script, and the voice follows the video's timing. Pasted text becomes one sentence per paragraph.",
+        "**Fixed voice in the Studio:** a described voice is created once and stays the same in every text, with Listen, Draw another and Back to previous. Reading no longer skips sentences: Whisper checks and rereads the missing ones.",
+        "**Watch videos in chat:** Qwen3-VL sees the frames and Whisper timestamps the speech.",
+        "**Gemma 4 12B in the catalog, with the accelerator:** the 12B (the model AuGPT is measured on) joins the download list with its MTP accelerator: 97 → 176 tokens/s on an RTX 5070 Ti. E2B gets one too (296 → 342 tokens/s).",
+        "**Research:** buying questions keep the lists most related to the question; \"what to check before buying\" is treated as a guide; \"video card\" is no longer a YouTube video request; \"thanks, that helped\" no longer searches; two similar searches (RTX 5080 and 5080S) are no longer confused."
+      ]
+    }
+  },
+  {
     "versao": "0.51.0",
     "data": "2026-12-09",
     "pt": {
